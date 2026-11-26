@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EngineTrace.Api/EngineTrace.Api.csproj" />
+    <Project Path="src/EngineTrace.Application/EngineTrace.Application.csproj" />
+    <Project Path="src/EngineTrace.Domain/EngineTrace.Domain.csproj" />
+    <Project Path="src/EngineTrace.Persistence/EngineTrace.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EngineTrace.Application.Tests/EngineTrace.Application.Tests.csproj" />
+    <Project Path="tests/EngineTrace.Domain.Tests/EngineTrace.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
