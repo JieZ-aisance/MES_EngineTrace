@@ -8,7 +8,10 @@ public class EngineBlock : Entity
     // 毛坯浇铸批次号：OP10 与 SN 绑定，追溯起点
     public string CastingBatchNumber { get; private set; } = null!;
 
-    // 这块缸体走的工艺路线：开工、放行时传入的 Routing 必须是它
+    // 所属工单
+    public Guid WorkOrderId { get; private set; }
+
+    // 这块缸体走的工艺路线（从工单复制）：开工、放行时传入的 Routing 必须是它
     public Guid RoutingId { get; private set; }
 
     public EngineBlockStatus Status { get; private set; }
@@ -28,10 +31,12 @@ public class EngineBlock : Entity
     private EngineBlock() { }
 
     // F2：OP10 生成 SN，绑定毛坯批次
-    public EngineBlock(string serialNumber, string castingBatchNumber, Guid routingId)
+    // internal：只能通过 WorkOrder.CreateEngineBlock 生成，保证计划数量的检查不被绕过
+    internal EngineBlock(string serialNumber, string castingBatchNumber, Guid workOrderId, Guid routingId)
     {
         SerialNumber = Guard.NotEmpty(serialNumber, nameof(serialNumber));
         CastingBatchNumber = Guard.NotEmpty(castingBatchNumber, nameof(castingBatchNumber));
+        WorkOrderId = Guard.NotEmpty(workOrderId, nameof(workOrderId));
         RoutingId = Guard.NotEmpty(routingId, nameof(routingId));
         Status = EngineBlockStatus.InProduction;
     }

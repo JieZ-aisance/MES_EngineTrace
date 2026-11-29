@@ -10,5 +10,6 @@ public enum ParameterType
     BoltAngle,      // 螺栓角度 °：OP70
     Dimension,      // 尺寸 mm：OP150
     Cleanliness,    // 清洁度 mg：OP140
-    LeakRate        // 泄漏值 cc/min：OP60、OP160
+    LeakRate,       // 泄漏值 cc/min：OP60、OP160
+    BoreGrade       // 缸孔等级，字母 A / B / C，无单位，只记录：OP130（唯一用文本值上报的类型）
 }
