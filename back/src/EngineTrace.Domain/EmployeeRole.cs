@@ -1,6 +1,9 @@
 namespace EngineTrace.Domain;
 
-public class EmployeeRole
+public enum EmployeeRole
 {
-    
+    Operator,
+    Inspector,//质检员
+    PatrolInspector,//巡检员
+    ProcessEngineer
 }
