@@ -32,7 +32,7 @@
 | 工序记录     | Operation record   | Enregistrement d'opération     | `OperationRecord`  | 实体（属于缸体）  | 一块缸体在一道工序上的一次执行：设备、人员、开工 / 完工时间、参数、结果；只能通过 `EngineBlock` 创建       |
 | 工艺参数     | Process parameter  | Paramètre de procédé           | `ProcessParameter` | 实体（属于工序记录） | 一个上报值：名称、类型、值、单位、可选上下限；有上下限时自动判定 OK / NG。具体类型见 `ParameterType`       |
 | 工艺路线     | Routing            | Gamme de fabrication           | `Routing`          | 实体 · 聚合根     | 一种型号要依次经过的工序；工序是数据不是代码；用于防跳序和放行前检查                                       |
-| 路线工序     | Routing operation  | Opération de gamme             | `RoutingOperation` | 值对象（record）  | 路线里的一道工序定义：顺序号、工序编号、名称；不继承 `Entity`                                              |
+| 路线工序     | Routing operation  | Opération de gamme             | `RoutingOperation` | 值对象（record）  | 路线里的一道工序定义：顺序号、工序编号、名称、记录方式（见 `RecordingMode`）；不继承 `Entity`                                            |
 | 加工设备     | Equipment          | Équipement                     | `Equipment`        | 实体 · 聚合根     | 设备编号、名称、类型；包括 CNC、清洗机、试漏机、拧紧机、测量站等，具体类型见 `EquipmentType`               |
 | 人员         | Employee           | Employé / Opérateur            | `Employee`         | 实体 · 聚合根     | 工号、姓名、角色；Phase 1 只填工号不登录。具体角色见 `EmployeeRole`                                        |
 
@@ -99,6 +99,16 @@ Phase 1 每道工序只算一台主设备：OP10（CNC + 打码）归为加工�
 | 螺栓角度         | Bolt angle  | Angle de serrage  | `BoltAngle`   | °        |
 | 尺寸             | Dimension   | Cote / Dimension  | `Dimension`   | mm       |
 | 清洁度           | Cleanliness | Propreté          | `Cleanliness` | mg       |
+| 泄漏值           | Leak rate   | Taux de fuite     | `LeakRate`    | cc/min   |
+
+**记录方式 `RecordingMode`（enum）**：属于 `RoutingOperation`，决定完工时必须上报什么
+
+| 中文         | English             | Français                | 枚举值               | 完工要求                         | 工序                                         |
+|--------------|---------------------|-------------------------|----------------------|----------------------------------|----------------------------------------------|
+| 只记履历     | History only        | Historique seul         | `HistoryOnly`        | 不接收参数                       | OP10–40、OP80、OP100–120、OP140、OP180       |
+| 测量值判定   | Measurement         | Mesure avec tolérance   | `Measurement`        | 至少一个参数，且每个都带上下限   | OP60、OP70、OP150、OP160                     |
+| 工艺参数     | Parameter recording | Enregistrement de paramètres | `ParameterRecording` | 至少一个参数，只记录不判定 | OP50、OP90、OP130                            |
+| 人工判定     | Manual judgment     | Jugement manuel         | `ManualJudgment`     | 必须填写 OK / NG                 | OP170                                        |
 
 **检验结果 `InspectionResult`（enum）**
 
@@ -216,7 +226,7 @@ Phase 2 以运行时 dll 插件的方式扩展，第一个插件是刀具管理�
     7，工艺参数
     8，喷涂温度，时间
 
-缸体，加工设备，人员（操作工，检验员，巡检，工艺工程师），参数（温度，压力，时间，螺栓扭矩，螺栓角度，尺寸，清洁度），状态enum（OK，NO）,
+缸体，加工设备，人员（操作工，检验员，巡检，工艺工程师），参数（温度，压力，时间，螺栓扭矩，螺栓角度，尺寸，清洁度），状态enum（OK，NG）,
 
 <a id="rules"></a>
 
