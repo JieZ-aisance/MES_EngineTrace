@@ -28,6 +28,7 @@
 | 中文         | English            | Français                       | 代码中的类         | 建模类型          | 说明                                                                                                       |
 |--------------|--------------------|--------------------------------|--------------------|-------------------|------------------------------------------------------------------------------------------------------------|
 | 实体基类     | Entity             | Entité                         | `Entity`           | 抽象基类          | 所有实体的父类：提供 `Guid Id`，按"类型 + Id"判断相等                                                      |
+| 工单         | Work order         | Ordre de fabrication           | `WorkOrder`        | 实体 · 聚合根     | 工单号、型号、计划数量、工艺路线；缸体只能通过工单生成，生成的 SN 不超过计划数量（F1）                     |
 | 缸体         | Engine block       | Bloc-moteur / Carter-cylindres | `EngineBlock`      | 实体 · 聚合根     | 以 SN 唯一标识，从 OP10 到 OP180；毛坯批次号作为属性；持有工序履历，负责开工、完工、挂起、报废、放行的规则 |
 | 工序记录     | Operation record   | Enregistrement d'opération     | `OperationRecord`  | 实体（属于缸体）  | 一块缸体在一道工序上的一次执行：设备、人员、开工 / 完工时间、参数、结果；只能通过 `EngineBlock` 创建       |
 | 工艺参数     | Process parameter  | Paramètre de procédé           | `ProcessParameter` | 实体（属于工序记录） | 一个上报值：名称、类型、值、单位、可选上下限；有上下限时自动判定 OK / NG。具体类型见 `ParameterType`       |
@@ -39,17 +40,20 @@
 **聚合与引用关系**
 
 ```
-Routing (聚合根)                 Equipment (聚合根)     Employee (聚合根)
-  └── RoutingOperation (值对象)        ▲                     ▲
-        ▲                              │ EquipmentId         │ EmployeeId
-        │ RoutingId / OperationCode    │                     │
-EngineBlock (聚合根) ──────────────────┴─────────────────────┘
+WorkOrder (聚合根) ── RoutingId ──► Routing (聚合根)
+  │  CreateEngineBlock()             └── RoutingOperation (值对象)
+  ▼                                        ▲
+  │ WorkOrderId                            │ RoutingId / OperationCode
+EngineBlock (聚合根) ──────────────────────┘
   └── OperationRecord (实体)
+        ├── EquipmentId ──► Equipment (聚合根)
+        ├── EmployeeId  ──► Employee (聚合根)
         └── ProcessParameter (实体)
 ```
 
 - 聚合内部持有对象：`EngineBlock` → `OperationRecord` → `ProcessParameter`
-- 跨聚合只存 Id：`RoutingId`、`EquipmentId`、`EmployeeId`
+- 跨聚合只存 Id：`WorkOrderId`、`RoutingId`、`EquipmentId`、`EmployeeId`
+- 缸体只能由 `WorkOrder.CreateEngineBlock` 生成，`RoutingId` 从工单复制
 
 **缸体状态 `EngineBlockStatus`（enum）**
 
@@ -100,6 +104,7 @@ Phase 1 每道工序只算一台主设备：OP10（CNC + 打码）归为加工�
 | 尺寸             | Dimension   | Cote / Dimension  | `Dimension`   | mm       |
 | 清洁度           | Cleanliness | Propreté          | `Cleanliness` | mg       |
 | 泄漏值           | Leak rate   | Taux de fuite     | `LeakRate`    | cc/min   |
+| 缸孔等级         | Bore grade  | Classe d'alésage  | `BoreGrade`   | 无（字母 A / B / C，文本值，只记录） |
 
 **记录方式 `RecordingMode`（enum）**：属于 `RoutingOperation`，决定完工时必须上报什么
 
