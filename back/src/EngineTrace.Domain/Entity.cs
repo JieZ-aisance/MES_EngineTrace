@@ -1,4 +1,4 @@
-namespace EngineTrace.Domain.Tests;
+namespace EngineTrace.Domain;
 
 public class Entity
 {

@@ -1,6 +1,7 @@
 ## Domain Analysis — EngineTrace
 
 ### Author: Jie ZHAO
+
 ### Updated: 2026-11-29
 
 - [1. 术语表 Glossary](#glossary)
@@ -16,61 +17,189 @@
 - [6. 类图 Class diagram](#class-diagram)
 - [7. 参考资料 References](#references)
 
-
 <a id="glossary"></a>
+
 ### 1. 术语表 Glossary
 
+#### 1.1 Domain层建模类名术语表
+
+**类 Classes**
+
+| 中文         | English            | Français                       | 代码中的类         | 建模类型          | 说明                                                                                                       |
+|--------------|--------------------|--------------------------------|--------------------|-------------------|------------------------------------------------------------------------------------------------------------|
+| 实体基类     | Entity             | Entité                         | `Entity`           | 抽象基类          | 所有实体的父类：提供 `Guid Id`，按"类型 + Id"判断相等                                                      |
+| 缸体         | Engine block       | Bloc-moteur / Carter-cylindres | `EngineBlock`      | 实体 · 聚合根     | 以 SN 唯一标识，从 OP10 到 OP180；毛坯批次号作为属性；持有工序履历，负责开工、完工、挂起、报废、放行的规则 |
+| 工序记录     | Operation record   | Enregistrement d'opération     | `OperationRecord`  | 实体（属于缸体）  | 一块缸体在一道工序上的一次执行：设备、人员、开工 / 完工时间、参数、结果；只能通过 `EngineBlock` 创建       |
+| 工艺参数     | Process parameter  | Paramètre de procédé           | `ProcessParameter` | 实体（属于工序记录） | 一个上报值：名称、类型、值、单位、可选上下限；有上下限时自动判定 OK / NG。具体类型见 `ParameterType`       |
+| 工艺路线     | Routing            | Gamme de fabrication           | `Routing`          | 实体 · 聚合根     | 一种型号要依次经过的工序；工序是数据不是代码；用于防跳序和放行前检查                                       |
+| 路线工序     | Routing operation  | Opération de gamme             | `RoutingOperation` | 值对象（record）  | 路线里的一道工序定义：顺序号、工序编号、名称；不继承 `Entity`                                              |
+| 加工设备     | Equipment          | Équipement                     | `Equipment`        | 实体 · 聚合根     | 设备编号、名称、类型；包括 CNC、清洗机、试漏机、拧紧机、测量站等，具体类型见 `EquipmentType`               |
+| 人员         | Employee           | Employé / Opérateur            | `Employee`         | 实体 · 聚合根     | 工号、姓名、角色；Phase 1 只填工号不登录。具体角色见 `EmployeeRole`                                        |
+
+**聚合与引用关系**
+
 ```
-工艺（Process）               怎么把毛坯变成成品的整套方法
- └── 工艺路线（Routing）       按顺序排列的一串工序：OP10 → OP20 → … → OP180
-      └── 工序（Operation，OP）  在一个工位、一次装夹里连续完成的一组加工
-           ├── 工步（Step）      工序里的具体动作：铣顶面、钻 4 个孔、攻丝……
-           ├── 工艺参数          转速、进给、温度、扭矩、试漏压力……
-           ├── 设备 / 工位        在哪台机器上做
-           ├── 工装刀具          用什么夹具、刀具
-           └── 检验要求          这道工序做完要测什么、标准是多少
+Routing (聚合根)                 Equipment (聚合根)     Employee (聚合根)
+  └── RoutingOperation (值对象)        ▲                     ▲
+        ▲                              │ EquipmentId         │ EmployeeId
+        │ RoutingId / OperationCode    │                     │
+EngineBlock (聚合根) ──────────────────┴─────────────────────┘
+  └── OperationRecord (实体)
+        └── ProcessParameter (实体)
 ```
 
-| 中文 | English | Français | 代码中的类 |
-|---|---|---|---|
-| 工艺路线 | Routing | Gamme de fabrication | `Routing` |
-| 工序 | Operation | Opération | `RoutingOperation` |
-| 工步 | Step | Phase / étape | （Phase 1 不建模） |
-| 工艺参数 | Process parameter | Paramètre de procédé | `ProcessParameter` |
-| 工位 / 设备 | Workstation / Equipment | Poste / Équipement | `Workstation`、`Equipment` |
-| 工装刀具 | Fixture / Tool | Montage / Outil | Phase 2 |
-| 检验要求 | Inspection item | Point de contrôle | `InspectionItem` |
+- 聚合内部持有对象：`EngineBlock` → `OperationRecord` → `ProcessParameter`
+- 跨聚合只存 Id：`RoutingId`、`EquipmentId`、`EmployeeId`
+
+**缸体状态 `EngineBlockStatus`（enum）**
+
+| 中文       | English            | Français               | 枚举值             | 何时进入                       |
+|------------|--------------------|------------------------|--------------------|--------------------------------|
+| 生产中     | In production      | En production          | `InProduction`     | OP10 生成 SN                   |
+| 挂起       | On hold            | En attente / Bloqué    | `OnHold`           | 任一工序结果 NG（自动）        |
+| 报废       | Scrapped           | Rebuté                 | `Scrapped`         | 质检员处置挂起件               |
+| 可交付装配 | Ready for assembly | Prêt pour l'assemblage | `ReadyForAssembly` | 全部工序合格，OP180 放行       |
+
+状态流转：`InProduction → OnHold → Scrapped`，`InProduction → ReadyForAssembly`
+
+**设备类型 `EquipmentType`（enum）**
+
+| 中文             | English            | Français               | 枚举值              | 工序                |
+|------------------|--------------------|------------------------|---------------------|---------------------|
+| 加工中心         | Machining center   | Centre d'usinage       | `MachiningCenter`   | OP10–40、OP100–120  |
+| 清洗机           | Washer             | Machine à laver        | `Washer`            | OP50、OP140         |
+| 试漏机           | Leak tester        | Testeur d'étanchéité   | `LeakTester`        | OP60、OP160         |
+| 拧紧机           | Tightening machine | Visseuse multibroche   | `TighteningMachine` | OP70                |
+| 缸孔粗化专机     | Roughening machine | Machine de rugosage    | `RougheningMachine` | OP80                |
+| 喷涂设备         | Coating machine    | Installation de projection | `CoatingMachine` | OP90                |
+| 珩磨机           | Honing machine     | Rodeuse                | `HoningMachine`     | OP130               |
+| 测量站           | Measuring station  | Poste de mesure        | `MeasuringStation`  | OP150               |
+| 检验台           | Inspection station | Poste de contrôle      | `InspectionStation` | OP170               |
+| 扫码站           | Scan station       | Poste de scan          | `ScanStation`       | OP180               |
+
+Phase 1 每道工序只算一台主设备：OP10（CNC + 打码）归为加工中心，OP160（压装 + 试漏）归为试漏机。
+
+**人员角色 `EmployeeRole`（enum）**
+
+| 中文       | English          | Français                      | 枚举值            |
+|------------|------------------|-------------------------------|-------------------|
+| 操作工     | Operator         | Opérateur                     | `Operator`        |
+| 质检员     | Inspector        | Contrôleur qualité            | `Inspector`       |
+| 巡检员     | Patrol inspector | Contrôleur en patrouille      | `PatrolInspector` |
+| 工艺工程师 | Process engineer | Ingénieur procédés / méthodes | `ProcessEngineer` |
+
+**参数类型 `ParameterType`（enum）**
+
+| 中文             | English     | Français          | 枚举值        | 常用单位 |
+|------------------|-------------|-------------------|---------------|----------|
+| 温度             | Temperature | Température       | `Temperature` | °C       |
+| 压力             | Pressure    | Pression          | `Pressure`    | bar      |
+| 时间（持续时长） | Duration    | Durée             | `Duration`    | s / min  |
+| 螺栓扭矩         | Bolt torque | Couple de serrage | `BoltTorque`  | N·m      |
+| 螺栓角度         | Bolt angle  | Angle de serrage  | `BoltAngle`   | °        |
+| 尺寸             | Dimension   | Cote / Dimension  | `Dimension`   | mm       |
+| 清洁度           | Cleanliness | Propreté          | `Cleanliness` | mg       |
+
+**检验结果 `InspectionResult`（enum）**
+
+| 中文   | English       | Français     | 枚举值 |
+|--------|---------------|--------------|--------|
+| 合格   | OK            | Conforme     | `OK`   |
+| 不合格 | NG (Not Good) | Non conforme | `NG`   |
+
 
 
 <a id="scope"></a>
 ### 2. 范围划分 Scope
-参见README中的 ERP, MES, PLC(CNC)职责界限 -- 依据 ISA 95
+
+参见README中的 ERP, MES, PLC (CNC)职责界限 -- 依据 ISA 95
 
 <a id="phase1"></a>
 #### 2.1 Phase 1 — MVP Minimum Viable Product
 
-一个缸体从 OP10 打码生成 SN，到 OP180 放行，
-每道工序在什么设备上做、结果如何、关键数据是多少，
-都能按 SN 查出来。工序不合格时，这件缸体会被挂起，
-不能流到下一道。
+**目标**
 
-- 产品：仅缸体，1 条工艺路线（OP10–OP180）
-- 功能：工单接收（模拟）/ SN 生成与批次绑定 / 工序开工完工 / 测量值判定 / NG 挂起 / 放行 / SN 追溯查询
+> 一个缸体从 OP10 打码生成 SN，到 OP180 放行，每道工序在什么设备上做、结果如何、关键数据是多少，都能按 SN
+> 查出来。工序不合格时，这件缸体会被挂起，不能流到下一道。
+
+Phase 1 只证明一件事： **单件追溯 + 质量门禁** 这个闭环能跑通。
+
+**① 范围内 In scope**
+
+- 产品：仅缸体，1 种型号，1 条工艺路线（OP10–OP180，见 [MachiningLine](./MachiningLine.md)）
+- 产线：每道工序 1 个工位、1 台设备，不考虑并行设备
+- 功能：
+
+| #  | 功能                       | 触发者            | 说明                                          |
+|----|----------------------------|-------------------|-----------------------------------------------|
+| F1 | 接收工单                   | ERP（模拟）       | 工单 = 型号 + 计划数量 + 工艺路线             |
+| F2 | 生成 SN，绑定毛坯批次      | 操作工 @ OP10     | 追溯起点，一个 SN 对应一件缸体                |
+| F3 | 工序开工                   | 操作工 / PLC      | 校验：SN 状态正常，且上一道工序已合格完成     |
+| F4 | 工序完工，上报结果和测量值 | PLC / CNC（模拟） | 记录设备、操作工、开始和结束时间、测量值      |
+| F5 | 测量值判定                 | MES 自动          | 对比检验项的上下限，得出 OK / NG              |
+| F6 | NG 挂起                    | MES 自动          | 任一检验项 NG → SN 状态变为挂起（Hold）       |
+| F7 | 挂起处置                   | 质检员            | Phase 1 只支持判定报废（Scrap）               |
+| F8 | 放行                       | 操作工 @ OP180    | 全部工序合格 → 状态变为可交付装配，记录料架号 |
+| F9 | 按 SN 查询履历             | 任何人            | 列出每道工序的设备、人员、时间、测量值、结果  |
+
+**② 18 道工序怎么覆盖**
+
+工艺路线是 **数据**，不是代码：18 道工序全部配置在 `Routing` 里，代码只区分下面几种记录方式。
+
+| 记录方式            | 工序                                                  | Phase 1 的处理                              |
+|---------------------|-------------------------------------------------------|---------------------------------------------|
+| 只记履历            | OP20–40、OP80、OP100–120、OP140                       | 设备、操作工、时间                          |
+| 测量值 + 上下限判定 | OP60、OP150、OP160                                    | 泄漏值、关键尺寸，超差即 NG                 |
+| 多个测量值          | OP70（每颗螺栓的扭矩和角度）、OP130（每个缸孔的等级） | 当作多个检验项记录；OP70 判定，OP130 只记录 |
+| 工艺参数            | OP50、OP90                                            | 只记录，不判定                              |
+| 人工判定            | OP170                                                 | 质检员直接填 OK / NG                        |
+| SN 生成 / 放行      | OP10、OP180                                           | 见 F2、F8                                   |
+
+**③ 范围外 Out of scope**
+
+| 不做                                   | 去向    |
+|----------------------------------------|---------|
+| 工步（Step）建模                       | 不计划  |
+| 工装刀具、刀具寿命、刀具补偿           | Phase 2 |
+| 返修、让步放行                         | Phase 2 |
+| 多台并行设备、多型号、缸盖线           | Roadmap |
+| 排产、设备维护、库存、物料消耗回传 ERP | Roadmap |
+| 登录与权限（Phase 1 中操作工只填工号） | Roadmap |
+| 真实设备通讯（OPC UA 等）              | Roadmap |
+| AI 生产报告（MCP）                     | Roadmap |
+
+**④ 外部系统假设**
+
+按 ISA-95，EngineTrace 只做 Level 3（MES）：
+
+- **ERP（Level 4）**：不对接。工单通过种子数据或"导入工单"接口进入系统。
+- **PLC / CNC（Level 1–2）**：不对接。用一个模拟器（脚本或 API 调用）代替设备上报开工、完工和测量值。
+- **操作工终端**：先用 API 调用代替；前端 Phase 1 只做 SN 履历查询页面。
+
+**⑤ 验收场景 Demo**
+
+Phase 1 完成的标准是下面四个场景都能跑通：
+
+1. **正常流转**：SN-001 依次完成 OP10–OP170，全部合格 → OP180 放行，状态为"可交付装配"
+2. **质量门禁**：SN-002 在 OP60 泄漏值超差 → 自动挂起 → 尝试开工 OP70 被拒绝 → 质检员判定报废
+3. **防跳序**：SN-003 完成 OP40 后直接开工 OP60（跳过 OP50）→ 被拒绝
+4. **追溯查询**：查询 SN-001 → 看到 18 道工序的完整履历，包括 OP70 每颗螺栓的扭矩
 
 <a id="phase2"></a>
 #### 2.2 Phase 2 — 插件
 
+Phase 2 以运行时 dll 插件的方式扩展，第一个插件是刀具管理，细节以后再补
+
 <a id="roadmap"></a>
 #### 2.3 Roadmap
 
+1，先完成2.1中的基本功能，按照已经定好的四层架构来写； 2，确定2.2将使用运行时动态加载dll插件的做法，具体加载哪些插件需要在写phase1的同时逐步思考完善记录
 
 <a id="story"></a>
 ### 3. 缸体的故事 Story
 
-
 <a id="use-cases"></a>
 ### 4. 用例清单 Use cases
-
 
 <a id="entities-rules"></a>
 ### 5. 实体与业务规则 Entities & rules
@@ -78,15 +207,27 @@
 <a id="entities"></a>
 #### 5.1 实体清单
 
+    1, 缸体毛坯件
+    2, OP20设备
+    3，操作工
+    4，清洗参数，压力温度
+    5，泄漏值
+    6，每棵螺栓的扭矩和角度
+    7，工艺参数
+    8，喷涂温度，时间
+
+缸体，加工设备，人员（操作工，检验员，巡检，工艺工程师），参数（温度，压力，时间，螺栓扭矩，螺栓角度，尺寸，清洁度），状态enum（OK，NO）,
+
 <a id="rules"></a>
+
 #### 5.2 业务规则清单
 
-
 <a id="class-diagram"></a>
+
 ### 6. 类图 Class diagram
 
-
 <a id="references"></a>
+
 ### 7. 参考资料 References
 
 - 业务背景（OP 流程、设备物料人员）：见 [机加工线背景 MachiningLine](./MachiningLine.md)
