@@ -23,7 +23,7 @@ internal sealed class OperationRecordConfiguration : IEntityTypeConfiguration<Op
         b.HasMany(x => x.Parameters)
             .WithOne()
             .HasForeignKey("OperationRecordId")
-            .IsRequired()
+            .IsRequired() 
             .OnDelete(DeleteBehavior.Cascade);
 
         b.Navigation(x => x.Parameters)

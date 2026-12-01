@@ -9,9 +9,11 @@ public class Routing : Entity
 
     public string Name { get; private set; } = null!;
 
-    // 按顺序号从小到大排好
+    // 从数据库读回来时行的顺序没有保证，所以对外总是按顺序号排序后返回，
+    // 防跳序也按顺序号判断，不依赖列表里的位置
     private readonly List<RoutingOperation> _operations = new();
-    public IReadOnlyList<RoutingOperation> Operations => _operations.AsReadOnly();
+    public IReadOnlyList<RoutingOperation> Operations =>
+        _operations.OrderBy(o => o.Sequence).ToList().AsReadOnly();
 
     // 给 EF Core 以后从数据库重建对象用，业务代码不调用
     private Routing() { }
@@ -44,12 +46,12 @@ public class Routing : Entity
     // 上一道工序；第一道工序返回 null
     public RoutingOperation? GetPrevious(string operationCode)
     {
-        var code = OperationRecord.NormalizeCode(operationCode);
-        var index = _operations.FindIndex(o => o.OperationCode == code);
+        var current = Find(operationCode)
+            ?? throw new ArgumentException(
+                $"工艺路线 {Code} 中没有工序 {OperationRecord.NormalizeCode(operationCode)}", nameof(operationCode));
 
-        if (index < 0)
-            throw new ArgumentException($"工艺路线 {Code} 中没有工序 {code}", nameof(operationCode));
-
-        return index == 0 ? null : _operations[index - 1];
+        return _operations
+            .Where(o => o.Sequence < current.Sequence)
+            .MaxBy(o => o.Sequence);
     }
 }

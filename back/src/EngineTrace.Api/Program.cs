@@ -1,8 +1,14 @@
+using EngineTrace.Persistence;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+
+builder.Services.AddPersistence(
+    builder.Configuration.GetConnectionString("EngineTrace")
+    ?? throw new InvalidOperationException("缺少连接字符串 ConnectionStrings:EngineTrace"));
 
 var app = builder.Build();
 
