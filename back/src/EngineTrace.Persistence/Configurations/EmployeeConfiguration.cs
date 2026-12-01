@@ -11,7 +11,8 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         b.Property(x => x.EmployeeNumber).HasMaxLength(50);
         b.HasIndex(x => x.EmployeeNumber).IsUnique();
 
-        b.Property(x => x.Name).HasMaxLength(100);
+        b.Property(x => x.GivenName).HasMaxLength(100);
+        b.Property(x => x.FamilyName).HasMaxLength(100);
         b.Property(x => x.Role);
     }
 }

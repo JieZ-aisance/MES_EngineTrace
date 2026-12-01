@@ -28,10 +28,13 @@ public class EngineBlock : Entity
     public IReadOnlyList<OperationRecord> Operations => _operations.AsReadOnly();
 
     // 给 EF Core 以后从数据库重建对象用，业务代码不调用
+    //EF 读库时先用无参构造函数创建空对象，再填入各列的值。它通过反射调用，所以 private 也没关系。
     private EngineBlock() { }
 
     // F2：OP10 生成 SN，绑定毛坯批次
     // internal：只能通过 WorkOrder.CreateEngineBlock 生成，保证计划数量的检查不被绕过
+    //internal表示只有一个程序集里的代码能用，一个csproj通常表示一个程序集
+    //注意默认值因位置而异：类的成员（构造函数、方法、字段）不写是 private；顶层类不写是 internal。
     internal EngineBlock(string serialNumber, string castingBatchNumber, Guid workOrderId, Guid routingId)
     {
         SerialNumber = Guard.NotEmpty(serialNumber, nameof(serialNumber));
@@ -41,7 +44,7 @@ public class EngineBlock : Entity
         Status = EngineBlockStatus.InProduction;
     }
 
-    // F3：只有生产中、且没有未完工工序的缸体才能开工下一道工序
+    // F3：只有生产中、且没有未完工工序的缸体才能开工
     public bool CanStartOperation =>
         Status == EngineBlockStatus.InProduction && !_operations.Any(o => !o.IsCompleted);
 

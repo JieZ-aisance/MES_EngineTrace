@@ -6,17 +6,21 @@ public class Employee : Entity
     public string EmployeeNumber { get; private set; } = null!;
 
     // 姓名：履历页面显示用
-    public string Name { get; private set; } = null!;
+    public string GivenName { get; private set; } = null!;
+    
+    public string FamilyName { get; private set; } = null!;
+    
 
     public EmployeeRole Role { get; private set; }
 
     // 给 EF Core 以后从数据库重建对象用，业务代码不调用
     private Employee() { }
 
-    public Employee(string employeeNumber, string name, EmployeeRole role)
+    public Employee(string employeeNumber, string givenName, string familyName, EmployeeRole role)
     {
         EmployeeNumber = Guard.NotEmpty(employeeNumber, nameof(employeeNumber));
-        Name = Guard.NotEmpty(name, nameof(name));
+        GivenName = Guard.NotEmpty(givenName, nameof(givenName));
+        FamilyName = Guard.NotEmpty(familyName, nameof(familyName));
         Role = Guard.Defined(role, nameof(role));
     }
 
