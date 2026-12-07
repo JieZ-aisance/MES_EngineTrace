@@ -34,11 +34,17 @@ namespace EngineTrace.Persistence.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("employee_number");
 
-                    b.Property<string>("Name")
+                    b.Property<string>("FamilyName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
-                        .HasColumnName("name");
+                        .HasColumnName("family_name");
+
+                    b.Property<string>("GivenName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("given_name");
 
                     b.Property<string>("Role")
                         .IsRequired()

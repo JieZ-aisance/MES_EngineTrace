@@ -26,8 +26,8 @@ public class EngineBlockTests
     });
 
     private static readonly Guid EquipmentId = Guid.NewGuid();
-    private static readonly Employee Operator = new("E001", "操作工", EmployeeRole.Operator);
-    private static readonly Employee Inspector = new("Q001", "质检员", EmployeeRole.Inspector);
+    private static readonly Employee Operator = new("E001", "三", "张", EmployeeRole.Operator);
+    private static readonly Employee Inspector = new("Q001", "四", "李", EmployeeRole.Inspector);
 
     private static RoutingOperation Op(int n, RecordingMode mode) => new(n, $"OP{n}", $"工序{n}", mode);
 
