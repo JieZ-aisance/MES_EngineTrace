@@ -1,6 +1,14 @@
-@EngineTrace.Api_HostAddress = http://localhost:5054
+# 变量名不要带点号：Rider 会把 {{a.b}} 当成"对象 a 的属性 b"，导致替换失败
+@host = http://localhost:5054
 
-GET {{EngineTrace.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### F2：OP10 生成 SN（需要数据库里已有这张工单）
+POST {{host}}/engine-blocks
+Content-Type: application/json
+
+{
+  "workOrderNumber": "WO-20261129-001",
+  "serialNumber": "SN-001",
+  "castingBatchNumber": "CB-20261128-A"
+}
 
 ###
