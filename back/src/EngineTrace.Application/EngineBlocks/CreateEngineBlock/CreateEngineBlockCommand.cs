@@ -1,4 +1,4 @@
-namespace EngineTrace.Application.CreateEngineBlock;
+namespace EngineTrace.Application.EngineBlocks.CreateEngineBlock;
 
 // F2：OP10 生成 SN，绑定毛坯批次
 // 只装数据，不带行为；record 创建后不可修改，表示"一次请求"

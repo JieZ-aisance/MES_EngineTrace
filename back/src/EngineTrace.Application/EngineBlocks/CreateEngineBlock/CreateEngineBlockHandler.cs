@@ -2,7 +2,7 @@ using EngineTrace.Application.Common;
 using EngineTrace.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace EngineTrace.Application.CreateEngineBlock;
+namespace EngineTrace.Application.EngineBlocks.CreateEngineBlock;
 
 // F2：编排"生成 SN"这个用例：加载工单 → 查 SN 唯一 → 调领域方法 → 保存
 // 业务规则（是否超出计划数量）不在这里判断，由 WorkOrder.CreateEngineBlock 负责
