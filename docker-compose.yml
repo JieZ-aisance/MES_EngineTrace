@@ -1,0 +1,51 @@
+# EngineTrace 本地开发环境：PostgreSQL + pgAdmin
+# 用法（在仓库根目录）：
+#   cp .env.example .env      第一次使用，按需修改 .env
+#   docker compose up -d      启动
+#   docker compose down       停止（数据保留在卷里）
+#   docker compose down -v    停止并删除全部数据（重新开始时用）
+
+name: engintrace
+
+services:
+  postgres:
+    image: postgres:16                     # 和 ArchitectureDecisions 里定的版本一致
+    restart: unless-stopped
+    environment:
+      # 第一次启动（数据卷为空）时用这三个值建用户和库；之后再改不会生效，要 down -v 重建
+      POSTGRES_USER: ${POSTGRES_USER:?请先复制 .env.example 为 .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先复制 .env.example 为 .env}
+      POSTGRES_DB: ${POSTGRES_DB:?请先复制 .env.example 为 .env}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"      # 本机端口:容器端口。API 和测试从本机连 localhost:5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data    # 数据存在命名卷里，删除容器不会丢数据
+    healthcheck:
+      # pg_isready 检查数据库是否已经能接受连接；$$ 表示让容器里的 shell 取变量，而不是 compose
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pgadmin:
+    image: dpage/pgadmin4                  # 开发工具，用最新版即可
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?请先复制 .env.example 为 .env}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?请先复制 .env.example 为 .env}
+      # 桌面模式：本地单人使用，打开就能用，不用登录
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"         # 浏览器打开 http://localhost:5050
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin      # 保存 pgAdmin 自己的设置和记住的密码
+      # 预先配置好的连接，只在第一次启动（pgadmin-data 为空）时导入
+      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy         # 等数据库健康检查通过后再启动
+
+volumes:
+  pgdata:
+  pgadmin-data:
