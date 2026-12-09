@@ -3,12 +3,13 @@ using Microsoft.EntityFrameworkCore;
 namespace EngineTrace.Persistence.Tests;
 
 // 连接真实的 PostgreSQL：整个测试运行开始时删库重建一次，保证表结构和迁移一致
-// 默认连本机的 engintrace_test 库，可用环境变量 ENGINTRACE_TEST_CONNECTION 覆盖
+// 默认连 docker compose 起的 PostgreSQL（用户名密码见仓库根目录 .env.example）
+// 用的是单独的 engintrace_test 库，不会碰开发库；可用环境变量 ENGINTRACE_TEST_CONNECTION 覆盖
 public sealed class DatabaseFixture : IDisposable
 {
     public string ConnectionString { get; } =
         Environment.GetEnvironmentVariable("ENGINTRACE_TEST_CONNECTION")
-        ?? "Host=localhost;Port=5432;Database=engintrace_test";
+        ?? "Host=localhost;Port=5432;Database=engintrace_test;Username=engintrace;Password=engintrace_dev";
 
     public DatabaseFixture()
     {
