@@ -2,6 +2,8 @@ using EngineTrace.Api;
 using EngineTrace.Api.Endpoints;
 using EngineTrace.Application;
 using EngineTrace.Persistence;
+using EngineTrace.Persistence.Seed;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +27,14 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+
+    // 开发环境启动时：自动执行迁移建表，再写入种子数据（已有数据则跳过）
+    // 这样 docker compose up 之后直接运行 API 就能用，不用手动 dotnet ef database update
+    // 正式环境不这样做：迁移要由部署流程单独执行，不能让每个启动的实例都去改表结构
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<EngineTraceDbContext>();
+    await db.Database.MigrateAsync();
+    await DevDataSeeder.SeedAsync(db);
 }
 
 app.UseHttpsRedirection();
