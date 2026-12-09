@@ -1,5 +1,7 @@
 using EngineTrace.Application.EngineBlocks.CreateEngineBlock;
+using EngineTrace.Application.EngineBlocks.StartOperation;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace EngineTrace.Application;
 
@@ -9,7 +11,12 @@ public static class DependencyInjection
     // Scoped：和 DbContext 生命周期一致，一个 HTTP 请求一个实例
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        // 当前时间的来源：运行时用系统时钟；测试时可以替换成固定时间
+        // TryAdd：如果调用方已经注册了（比如测试），就不覆盖
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddScoped<CreateEngineBlockHandler>();
+        services.AddScoped<StartOperationHandler>();
         return services;
     }
 }
