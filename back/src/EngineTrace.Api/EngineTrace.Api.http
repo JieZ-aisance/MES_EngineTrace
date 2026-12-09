@@ -11,4 +11,14 @@ Content-Type: application/json
   "castingBatchNumber": "CB-20261128-A"
 }
 
+### F3：开工（设备扫码后请求互锁）。startedAt 可省略，省略时用服务器时间
+POST {{host}}/engine-blocks/SN-001/operations/OP20/start
+Content-Type: application/json
+
+{
+  "equipmentCode": "MC-20",
+  "employeeNumber": "E1001",
+  "startedAt": "2026-12-09T08:00:00+01:00"
+}
+
 ###

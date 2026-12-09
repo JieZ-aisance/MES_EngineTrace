@@ -1,6 +1,57 @@
+using EngineTrace.Application.Common;
+using EngineTrace.Persistence;
+using Microsoft.EntityFrameworkCore;
+
 namespace EngineTrace.Application.EngineBlocks.StartOperation;
 
-// F3：开工（设备扫码后请求互锁）
+// F3：编排"开工"这个用例：加载缸体、路线、设备、人员 → 调领域方法 → 保存
+// 防跳序、挂起件不能开工、同一工序不能做两次等规则都在 EngineBlock.StartOperation 里
+// 以后的插件（如刀具寿命检查）会在领域规则通过之后、保存之前接入
 public class StartOperationHandler
 {
+    private readonly EngineTraceDbContext _db;
+    private readonly TimeProvider _time;
+
+    public StartOperationHandler(EngineTraceDbContext db, TimeProvider time)
+    {
+        _db = db;
+        _time = time;
+    }
+
+    // 返回新工序记录的 Id
+    public async Task<Guid> HandleAsync(StartOperationCommand command, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.SerialNumber);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.OperationCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.EquipmentCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.EmployeeNumber);
+
+        // 1. 加载：缸体（带全部工序记录）和它走的工艺路线
+        var block = await _db.GetEngineBlockAsync(command.SerialNumber, ct);
+        var routing = await _db.GetRoutingAsync(block.RoutingId, ct);
+
+        // 2. 需要查库的检查：设备和工号必须存在
+        //    不检查的话，要等保存时被外键拒绝，返回的就是一个难懂的数据库错误
+        var equipment = await _db.GetEquipmentAsync(command.EquipmentCode, ct);
+        var employee = await _db.GetEmployeeAsync(command.EmployeeNumber, ct);
+
+        // 以设备上报的时间为准：那才是实际开工的时刻；没有上报时用服务器时间
+        var startedAt = command.StartedAt ?? _time.GetUtcNow();
+
+        // 3. 业务规则交给领域：不允许时抛 DomainException（422），设备据此拒绝开工
+        var record = block.StartOperation(routing, command.OperationCode, equipment.Id, employee.Id, startedAt);
+
+        // 4. 保存：新工序记录随缸体聚合一起插入
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // 同一块缸体同时收到两个开工请求：先保存的成功，后保存的因为缸体行版本（xmin）变了而失败
+            throw new ConflictException($"缸体 {block.SerialNumber} 正被其他请求修改，请重试");
+        }
+
+        return record.Id;
+    }
 }
