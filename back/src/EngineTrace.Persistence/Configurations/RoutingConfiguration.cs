@@ -28,6 +28,23 @@ internal sealed class RoutingConfiguration : IEntityTypeConfiguration<Routing>
             o.Property(x => x.RecordingMode);
 
             o.HasIndex("RoutingId", nameof(RoutingOperation.OperationCode)).IsUnique();
+
+            // ParameterSpec 也是值对象，从属于工序：单独一张表，主键 (routing_id, operation_sequence, name)
+            // 名称在同一道工序内唯一，和 RoutingOperation 里的检查一致
+            o.OwnsMany(x => x.Parameters, p =>
+            {
+                p.ToTable("routing_operation_parameters");
+                p.WithOwner().HasForeignKey("RoutingId", "OperationSequence");
+                p.HasKey("RoutingId", "OperationSequence", nameof(ParameterSpec.Name));
+
+                p.Property(x => x.Name).HasMaxLength(100);
+                p.Property(x => x.Type);
+                p.Property(x => x.Unit).HasMaxLength(20);
+                p.Property(x => x.LowerLimit).HasPrecision(18, 6);
+                p.Property(x => x.UpperLimit).HasPrecision(18, 6);
+            });
+
+            o.Navigation(x => x.Parameters).UsePropertyAccessMode(PropertyAccessMode.Field);
         });
 
         // 集合只有只读属性，EF 通过私有字段 _operations 读写

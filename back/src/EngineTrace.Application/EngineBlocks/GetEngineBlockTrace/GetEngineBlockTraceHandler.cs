@@ -59,7 +59,7 @@ public class GetEngineBlockTraceHandler
                     StartedAt: o.StartedAt,
                     EndedAt: o.EndedAt,
                     Result: o.Result,
-                    Parameters: o.Parameters.Select(ToDto).ToList());
+                    Parameters: OrderBySpec(o.Parameters, routingOp).Select(ToDto).ToList());
             })
             .OrderBy(o => o.Sequence)
             .ToList();
@@ -75,6 +75,18 @@ public class GetEngineBlockTraceHandler
             ScrappedBy: block.ScrappedByEmployeeId is { } inspectorId ? ToDto(employees[inspectorId]) : null,
             ScrappedAt: block.ScrappedAt,
             Operations: operations);
+    }
+
+    // 数据库读出的行没有顺序保证，按路线里参数规格的顺序排（螺栓 1 扭矩、螺栓 1 角度、螺栓 2 扭矩…）
+    // 规格里找不到的（如路线换版后的旧记录）排在最后，按名称排
+    private static IEnumerable<ProcessParameter> OrderBySpec(
+        IEnumerable<ProcessParameter> parameters, RoutingOperation? routingOp)
+    {
+        var specNames = routingOp?.Parameters.Select(s => s.Name).ToList() ?? [];
+
+        return parameters
+            .OrderBy(p => specNames.IndexOf(p.Name) is var i and >= 0 ? i : int.MaxValue)
+            .ThenBy(p => p.Name, StringComparer.Ordinal);
     }
 
     private static EquipmentDto ToDto(Equipment e) => new(e.Code, e.Name);

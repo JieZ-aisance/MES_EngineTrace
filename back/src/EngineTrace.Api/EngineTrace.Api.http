@@ -41,29 +41,41 @@ Content-Type: application/json
   "endedAt": "2026-12-09T08:05:00+01:00"
 }
 
-### F4 + F5：完工，测量值判定（OP60）：带上下限，超差即 NG，缸体自动挂起（响应里 blockStatus = OnHold）
+### F4 + F5：完工，测量值判定（OP60）：只报名称和值，上下限由 MES 的工艺路线定义（油道 / 水道泄漏上限 2.0），超差即 NG，缸体自动挂起
+# 必须报全路线里定义的每一项：少报、多报、名称写错都返回 422
 POST {{host}}/engine-blocks/SN-001/operations/OP60/complete
 Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "油道泄漏", "type": "LeakRate", "value": 1.2, "unit": "cc/min", "upperLimit": 2.0 },
-    { "name": "水道泄漏", "type": "LeakRate", "value": 0.8, "unit": "cc/min", "upperLimit": 2.0 }
+    { "name": "油道泄漏", "value": 1.2 },
+    { "name": "水道泄漏", "value": 0.8 }
   ]
 }
 
-### F4：完工，工艺参数（OP130）：缸孔等级是文本值，只记录不判定
+### F4：完工，工艺参数（OP130）：缸孔等级是文本值，只记录不判定；路线定义了 4 个缸孔，要报全
 POST {{host}}/engine-blocks/SN-001/operations/OP130/complete
 Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "缸孔 1 等级", "type": "BoreGrade", "textValue": "A" },
-    { "name": "缸孔 2 等级", "type": "BoreGrade", "textValue": "B" }
+    { "name": "缸孔 1 等级", "textValue": "A" },
+    { "name": "缸孔 2 等级", "textValue": "B" },
+    { "name": "缸孔 3 等级", "textValue": "B" },
+    { "name": "缸孔 4 等级", "textValue": "A" }
   ]
 }
 
-### F4：完工，人工判定（OP170）：质检员填 OK / NG
+### F3：人工判定工序（OP170）只能由质检员开工：操作工 E1001 开工 → 422；改成质检员 E2001 → 200
+POST {{host}}/engine-blocks/SN-001/operations/OP170/start
+Content-Type: application/json
+
+{
+  "equipmentCode": "IS-170",
+  "employeeNumber": "E1001"
+}
+
+### F4：完工，人工判定（OP170）：质检员填 OK / NG。判定人就是开工人，记录在工序记录里
 POST {{host}}/engine-blocks/SN-001/operations/OP170/complete
 Content-Type: application/json
 

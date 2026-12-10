@@ -26,4 +26,7 @@ public class Employee : Entity
 
     // F7：只有质检员能处置挂起件（判定报废），由 EngineBlock.Scrap 检查
     public bool CanDisposeHeldBlock => Role == EmployeeRole.Inspector;
+
+    // 人工判定工序（OP170 裂纹检测、目视检查）给出 OK / NG 属于质量判定，只有质检员能做，由 EngineBlock.StartOperation 检查
+    public bool CanPerformManualJudgment => Role == EmployeeRole.Inspector;
 }

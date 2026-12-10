@@ -48,10 +48,12 @@ public class EngineBlock : Entity
     public bool CanStartOperation =>
         Status == EngineBlockStatus.InProduction && !_operations.Any(o => !o.IsCompleted);
 
-    // F3：开工。校验：状态正常、工序在路线内、没做过、上一道工序已合格完成（防跳序）
+    // F3：开工。校验：状态正常、工序在路线内、没做过、上一道工序已合格完成（防跳序）、人工判定工序只能由质检员开工
+    // 传入 Employee 而不是 Id：要看角色才能判断有没有资格（和 Scrap 一样）
     public OperationRecord StartOperation(
-        Routing routing, string operationCode, Guid equipmentId, Guid employeeId, DateTimeOffset startedAt)
+        Routing routing, string operationCode, Guid equipmentId, Employee employee, DateTimeOffset startedAt)
     {
+        ArgumentNullException.ThrowIfNull(employee);
         EnsureStatus(EngineBlockStatus.InProduction, "开工");
         EnsureRouting(routing);
 
@@ -74,29 +76,45 @@ public class EngineBlock : Entity
             throw new DomainException(
                 $"缸体 {SerialNumber} 的上一道工序 {previous.OperationCode} 未合格完成，不能跳序开工");
 
-        var record = new OperationRecord(operation, equipmentId, employeeId, startedAt);
+        // 人工判定工序（OP170）的 OK / NG 由开工人给出，所以开工时就要求是质检员
+        // 工序记录里存的开工人，就是"谁判的"，追溯时可以查到
+        if (operation.RecordingMode == RecordingMode.ManualJudgment && !employee.CanPerformManualJudgment)
+            throw new DomainException(
+                $"工序 {operation.OperationCode} 是人工判定工序，{employee.EmployeeNumber} 的角色是 {employee.Role}，只有质检员能开工");
+
+        var record = new OperationRecord(operation, equipmentId, employee.Id, startedAt);
         _operations.Add(record);
         return record;
     }
 
-    // F4 + F5 + F6：完工，上报参数；工序 NG 时缸体自动挂起
-    public void CompleteOperation(
+    // F4 + F5 + F6：完工，上报值按路线上的参数规格判定；工序 NG 时缸体自动挂起
+    // 传入 routing：上报哪些参数、单位、上下限都以路线里的规格为准，不信任设备
+    // 返回完工的工序记录（调用方要把结果告诉设备）
+    public OperationRecord CompleteOperation(
+        Routing routing,
         string operationCode,
         DateTimeOffset endedAt,
-        IEnumerable<ProcessParameter> parameters,
+        IEnumerable<ReportedValue> values,
         InspectionResult? manualResult = null)
     {
         EnsureStatus(EngineBlockStatus.InProduction, "完工");
+        EnsureRouting(routing);
 
         var code = OperationRecord.NormalizeCode(operationCode);
         var record = _operations.FirstOrDefault(o => o.OperationCode == code && !o.IsCompleted)
             ?? throw new DomainException(
                 $"缸体 {SerialNumber} 没有正在进行的工序 {code}");
 
-        record.Complete(endedAt, parameters, manualResult);
+        // 开工时已检查过工序在路线内；路线发布后不修改（改公差要发新版本），这里一定找得到
+        var operation = routing.Find(code)
+            ?? throw new DomainException($"工艺路线 {routing.Code} 中没有工序 {code}");
+
+        record.Complete(operation, endedAt, values, manualResult);
 
         if (record.Result == InspectionResult.NG)
             Hold();
+
+        return record;
     }
 
     // F6：任一检验项 NG → 挂起

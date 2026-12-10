@@ -20,13 +20,16 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
         var routing = new Routing(Unique("RT"), "测试路线", new[]
         {
             new RoutingOperation(10, "OP10", "粗铣 + 打码", RecordingMode.HistoryOnly),
-            new RoutingOperation(60, "OP60", "中间试漏", RecordingMode.Measurement),
-            new RoutingOperation(130, "OP130", "珩磨 + 分级", RecordingMode.ParameterRecording),
+            new RoutingOperation(60, "OP60", "中间试漏", RecordingMode.Measurement,
+                [new ParameterSpec("油道泄漏", ParameterType.LeakRate, "cc/min", upperLimit: 2.0m)]),
+            new RoutingOperation(130, "OP130", "珩磨 + 分级", RecordingMode.ParameterRecording,
+                [new ParameterSpec("缸孔 1 等级", ParameterType.BoreGrade)]),
             new RoutingOperation(170, "OP170", "目视检查", RecordingMode.ManualJudgment),
         });
         var workOrder = new WorkOrder(Unique("WO"), "HR10", 10, routing.Id);
         var equipment = new Equipment(Unique("EQ"), "测试设备", EquipmentType.LeakTester);
         var op = new Employee(Unique("E"), "三", "张", EmployeeRole.Operator);
+        var inspector = new Employee(Unique("Q"), "四", "李", EmployeeRole.Inspector);
 
         var sn = Unique("SN");
         var block = workOrder.CreateEngineBlock(sn, "CAST-01");
@@ -35,25 +38,26 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
         var t = T0;
         foreach (var o in routing.Operations)
         {
-            block.StartOperation(routing, o.OperationCode, equipment.Id, op.Id, t);
+            block.StartOperation(routing, o.OperationCode, equipment.Id,
+                o.RecordingMode == RecordingMode.ManualJudgment ? inspector : op, t);
             if (o.OperationCode == operationCode)
                 break;
 
-            block.CompleteOperation(o.OperationCode, t.AddMinutes(1), PassingParameters(o.RecordingMode),
+            block.CompleteOperation(routing, o.OperationCode, t.AddMinutes(1), PassingValues(o.RecordingMode),
                 o.RecordingMode == RecordingMode.ManualJudgment ? InspectionResult.OK : null);
             t = t.AddMinutes(5);
         }
 
         using var db = fixture.CreateContext();
-        db.AddRange(routing, workOrder, equipment, op, block);
+        db.AddRange(routing, workOrder, equipment, op, inspector, block);
         db.SaveChanges();
         return sn;
     }
 
-    private static ProcessParameter[] PassingParameters(RecordingMode mode) => mode switch
+    private static ReportedValue[] PassingValues(RecordingMode mode) => mode switch
     {
-        RecordingMode.Measurement => [new("泄漏", ParameterType.LeakRate, 1m, "cc/min", upperLimit: 2m)],
-        RecordingMode.ParameterRecording => [new("缸孔 1 等级", ParameterType.BoreGrade, "A")],
+        RecordingMode.Measurement => [new("油道泄漏", 1m)],
+        RecordingMode.ParameterRecording => [new("缸孔 1 等级", textValue: "A")],
         _ => [],
     };
 
@@ -69,8 +73,8 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
         return db.EngineBlocks.Single(b => b.SerialNumber == sn);
     }
 
-    private static ParameterInput Leak(decimal value) =>
-        new("油道泄漏", ParameterType.LeakRate, Value: value, Unit: "cc/min", UpperLimit: 2.0m);
+    // 设备只报名称和值，上限 2.0 来自路线里的参数规格
+    private static ParameterInput Leak(decimal value) => new("油道泄漏", Value: value);
 
     [Fact]
     public async Task MeasurementWithinLimits_IsOk_AndSaved()
@@ -120,7 +124,7 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
         var sn = StartedBlock("OP130");
 
         var result = await Handle(new CompleteOperationCommand(sn, "OP130", null,
-            [new ParameterInput("缸孔 1 等级", ParameterType.BoreGrade, TextValue: "b")], null));
+            [new ParameterInput("缸孔 1 等级", TextValue: "b")], null));
 
         Assert.Equal(InspectionResult.OK, result.Result);
         var p = Assert.Single(Load(sn).Operations.Single(o => o.OperationCode == "OP130").Parameters);
@@ -168,12 +172,12 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
 
     public static TheoryData<ParameterInput> MalformedParameters => new()
     {
-        // 数值参数缺单位
-        new ParameterInput("油道泄漏", ParameterType.LeakRate, Value: 1m),
+        // 名称为空
+        new ParameterInput(" ", Value: 1m),
         // 既没有数值也没有文本
-        new ParameterInput("油道泄漏", ParameterType.LeakRate, Unit: "cc/min"),
-        // 文本参数又填了数值
-        new ParameterInput("缸孔 1 等级", ParameterType.BoreGrade, Value: 1m, TextValue: "A"),
+        new ParameterInput("油道泄漏"),
+        // 数值和文本都填了
+        new ParameterInput("油道泄漏", Value: 1m, TextValue: "A"),
     };
 
     // 上报格式错误 → ArgumentException（Api 转成 400）

@@ -5,9 +5,6 @@ namespace EngineTrace.Domain;
 // 文本例：OP130 "缸孔 1 等级" = "B"（只记录）
 public class ProcessParameter : Entity
 {
-    // 用文本值上报的参数类型；其余类型都用数值
-    private static readonly HashSet<ParameterType> TextTypes = [ParameterType.BoreGrade];
-
     // 参数名称：同一道工序里可能有多个同类型参数（如 10 颗螺栓的扭矩），靠名称区分
     public string Name { get; private set; } = null!;
 
@@ -49,7 +46,7 @@ public class ProcessParameter : Entity
         decimal? upperLimit = null)
     {
         Type = Guard.Defined(type, nameof(type));
-        if (TextTypes.Contains(type))
+        if (type.IsText())
             throw new ArgumentException($"{type} 用文本值上报，请使用文本参数的构造函数", nameof(type));
         if (lowerLimit > upperLimit)
             throw new ArgumentException($"下限 {lowerLimit} 不能大于上限 {upperLimit}");
@@ -66,7 +63,7 @@ public class ProcessParameter : Entity
     public ProcessParameter(string name, ParameterType type, string textValue)
     {
         Type = Guard.Defined(type, nameof(type));
-        if (!TextTypes.Contains(type))
+        if (!type.IsText())
             throw new ArgumentException($"{type} 用数值上报，请使用数值参数的构造函数", nameof(type));
 
         Name = Guard.NotEmpty(name, nameof(name));

@@ -2,10 +2,11 @@
 # 用法：先启动 API（http 配置，端口 5054）→ 改下面的 @sn 为一个没用过的 SN → 点文件顶部的 "Run All Requests in File"
 # 预期：生成 SN 返回 201，每个 start / complete 返回 200（complete 的 result 都是 OK），放行返回 204
 # 时间都不传，用服务器时间；设备编号和工号来自开发种子数据（DevDataSeeder）
+# 设备只报参数名称和值；类型、单位、上下限由 MES 工艺路线的参数规格定义，必须报全
 # 工单 WO-20261129-001 计划 10 件，每跑一次用掉一个名额
 
 @host = http://localhost:5054
-@sn = SN-102
+@sn = SN-107
 
 ### 生成 SN（F2）
 POST {{host}}/engine-blocks
@@ -73,8 +74,8 @@ Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "清洗液温度", "type": "Temperature", "value": 60, "unit": "°C" },
-    { "name": "清洗压力", "type": "Pressure", "value": 12, "unit": "bar" }
+    { "name": "清洗液温度", "value": 60 },
+    { "name": "清洗压力", "value": 12 }
   ]
 }
 
@@ -84,14 +85,14 @@ Content-Type: application/json
 
 { "equipmentCode": "LT-60", "employeeNumber": "E1001" }
 
-### OP60 完工（测量值判定，泄漏值 ≤ 2.0 cc/min 合格）
+### OP60 完工（测量值判定，路线定义的上限 2.0 cc/min）
 POST {{host}}/engine-blocks/{{sn}}/operations/OP60/complete
 Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "油道泄漏", "type": "LeakRate", "value": 1.2, "unit": "cc/min", "upperLimit": 2.0 },
-    { "name": "水道泄漏", "type": "LeakRate", "value": 0.8, "unit": "cc/min", "upperLimit": 2.0 }
+    { "name": "油道泄漏", "value": 1.2 },
+    { "name": "水道泄漏", "value": 0.8 }
   ]
 }
 
@@ -101,16 +102,32 @@ Content-Type: application/json
 
 { "equipmentCode": "TM-70", "employeeNumber": "E1001" }
 
-### OP70 完工（测量值判定：每颗螺栓的扭矩和角度）
+### OP70 完工（测量值判定：10 颗螺栓的扭矩和角度，共 20 项，必须报全；上下限由路线定义）
 POST {{host}}/engine-blocks/{{sn}}/operations/OP70/complete
 Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "螺栓 1 扭矩", "type": "BoltTorque", "value": 52.4, "unit": "N·m", "lowerLimit": 50, "upperLimit": 55 },
-    { "name": "螺栓 1 角度", "type": "BoltAngle", "value": 90.5, "unit": "°", "lowerLimit": 85, "upperLimit": 95 },
-    { "name": "螺栓 2 扭矩", "type": "BoltTorque", "value": 53.1, "unit": "N·m", "lowerLimit": 50, "upperLimit": 55 },
-    { "name": "螺栓 2 角度", "type": "BoltAngle", "value": 89.2, "unit": "°", "lowerLimit": 85, "upperLimit": 95 }
+    { "name": "螺栓 1 扭矩", "value": 52.4 },
+    { "name": "螺栓 1 角度", "value": 90.5 },
+    { "name": "螺栓 2 扭矩", "value": 53.1 },
+    { "name": "螺栓 2 角度", "value": 89.2 },
+    { "name": "螺栓 3 扭矩", "value": 52.8 },
+    { "name": "螺栓 3 角度", "value": 90.1 },
+    { "name": "螺栓 4 扭矩", "value": 51.9 },
+    { "name": "螺栓 4 角度", "value": 88.7 },
+    { "name": "螺栓 5 扭矩", "value": 52.6 },
+    { "name": "螺栓 5 角度", "value": 91.0 },
+    { "name": "螺栓 6 扭矩", "value": 53.4 },
+    { "name": "螺栓 6 角度", "value": 89.8 },
+    { "name": "螺栓 7 扭矩", "value": 52.2 },
+    { "name": "螺栓 7 角度", "value": 90.3 },
+    { "name": "螺栓 8 扭矩", "value": 52.9 },
+    { "name": "螺栓 8 角度", "value": 88.9 },
+    { "name": "螺栓 9 扭矩", "value": 53.0 },
+    { "name": "螺栓 9 角度", "value": 90.6 },
+    { "name": "螺栓 10 扭矩", "value": 52.5 },
+    { "name": "螺栓 10 角度", "value": 89.5 }
   ]
 }
 
@@ -138,8 +155,8 @@ Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "预热温度", "type": "Temperature", "value": 117, "unit": "°C" },
-    { "name": "喷涂时间", "type": "Duration", "value": 45, "unit": "s" }
+    { "name": "预热温度", "value": 117 },
+    { "name": "喷涂时间", "value": 45 }
   ]
 }
 
@@ -191,10 +208,10 @@ Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "缸孔 1 等级", "type": "BoreGrade", "textValue": "A" },
-    { "name": "缸孔 2 等级", "type": "BoreGrade", "textValue": "B" },
-    { "name": "缸孔 3 等级", "type": "BoreGrade", "textValue": "B" },
-    { "name": "缸孔 4 等级", "type": "BoreGrade", "textValue": "A" }
+    { "name": "缸孔 1 等级", "textValue": "A" },
+    { "name": "缸孔 2 等级", "textValue": "B" },
+    { "name": "缸孔 3 等级", "textValue": "B" },
+    { "name": "缸孔 4 等级", "textValue": "A" }
   ]
 }
 
@@ -216,14 +233,17 @@ Content-Type: application/json
 
 { "equipmentCode": "MS-150", "employeeNumber": "E1001" }
 
-### OP150 完工（测量值判定：关键尺寸）
+### OP150 完工（测量值判定：4 个缸孔直径 + 曲轴孔直径，公差由路线定义）
 POST {{host}}/engine-blocks/{{sn}}/operations/OP150/complete
 Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "缸孔 1 直径", "type": "Dimension", "value": 80.004, "unit": "mm", "lowerLimit": 79.990, "upperLimit": 80.010 },
-    { "name": "曲轴孔直径", "type": "Dimension", "value": 62.001, "unit": "mm", "lowerLimit": 61.995, "upperLimit": 62.008 }
+    { "name": "缸孔 1 直径", "value": 80.004 },
+    { "name": "缸孔 2 直径", "value": 80.002 },
+    { "name": "缸孔 3 直径", "value": 79.998 },
+    { "name": "缸孔 4 直径", "value": 80.005 },
+    { "name": "曲轴孔直径", "value": 62.001 }
   ]
 }
 
@@ -239,11 +259,11 @@ Content-Type: application/json
 
 {
   "parameters": [
-    { "name": "最终泄漏", "type": "LeakRate", "value": 0.6, "unit": "cc/min", "upperLimit": 1.0 }
+    { "name": "最终泄漏", "value": 0.6 }
   ]
 }
 
-### OP170 开工：裂纹检测、目视检查（质检员）
+### OP170 开工：裂纹检测、目视检查。人工判定工序只能由质检员（E2001）开工，换成操作工会返回 422
 POST {{host}}/engine-blocks/{{sn}}/operations/OP170/start
 Content-Type: application/json
 

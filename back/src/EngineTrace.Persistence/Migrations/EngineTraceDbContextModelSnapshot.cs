@@ -468,6 +468,54 @@ namespace EngineTrace.Persistence.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("RoutingId")
                                 .HasConstraintName("fk_routing_operations_routings_routing_id");
+
+                            b1.OwnsMany("EngineTrace.Domain.ParameterSpec", "Parameters", b2 =>
+                                {
+                                    b2.Property<Guid>("RoutingId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("routing_id");
+
+                                    b2.Property<int>("OperationSequence")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("operation_sequence");
+
+                                    b2.Property<string>("Name")
+                                        .HasMaxLength(100)
+                                        .HasColumnType("character varying(100)")
+                                        .HasColumnName("name");
+
+                                    b2.Property<decimal?>("LowerLimit")
+                                        .HasPrecision(18, 6)
+                                        .HasColumnType("numeric(18,6)")
+                                        .HasColumnName("lower_limit");
+
+                                    b2.Property<string>("Type")
+                                        .IsRequired()
+                                        .HasMaxLength(30)
+                                        .HasColumnType("character varying(30)")
+                                        .HasColumnName("type");
+
+                                    b2.Property<string>("Unit")
+                                        .HasMaxLength(20)
+                                        .HasColumnType("character varying(20)")
+                                        .HasColumnName("unit");
+
+                                    b2.Property<decimal?>("UpperLimit")
+                                        .HasPrecision(18, 6)
+                                        .HasColumnType("numeric(18,6)")
+                                        .HasColumnName("upper_limit");
+
+                                    b2.HasKey("RoutingId", "OperationSequence", "Name")
+                                        .HasName("pk_routing_operation_parameters");
+
+                                    b2.ToTable("routing_operation_parameters", (string)null);
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("RoutingId", "OperationSequence")
+                                        .HasConstraintName("fk_routing_operation_parameters_routing_operations_routing_id_");
+                                });
+
+                            b1.Navigation("Parameters");
                         });
 
                     b.Navigation("Operations");

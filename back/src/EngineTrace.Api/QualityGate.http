@@ -69,7 +69,7 @@ Content-Type: application/json
 POST {{host}}/engine-blocks/{{sn}}/operations/OP50/complete
 Content-Type: application/json
 
-{ "parameters": [ { "name": "清洗液温度", "type": "Temperature", "value": 60, "unit": "°C" } ] }
+{ "parameters": [ { "name": "清洗液温度", "value": 60 }, { "name": "清洗压力", "value": 12 } ] }
 
 ### OP60 开工 → 200
 POST {{host}}/engine-blocks/{{sn}}/operations/OP60/start
@@ -77,11 +77,11 @@ Content-Type: application/json
 
 { "equipmentCode": "LT-60", "employeeNumber": "E1001" }
 
-### OP60 完工，油道泄漏 3.5 超过上限 2.0 → 200，"result": "NG"，"blockStatus": "OnHold"
+### OP60 完工，油道泄漏 3.5 超过路线定义的上限 2.0 → 200，"result": "NG"，"blockStatus": "OnHold"
 POST {{host}}/engine-blocks/{{sn}}/operations/OP60/complete
 Content-Type: application/json
 
-{ "parameters": [ { "name": "油道泄漏", "type": "LeakRate", "value": 3.5, "unit": "cc/min", "upperLimit": 2.0 } ] }
+{ "parameters": [ { "name": "油道泄漏", "value": 3.5 }, { "name": "水道泄漏", "value": 0.8 } ] }
 
 ### 挂起件开工 OP70 → 422，缸体当前状态为 OnHold，不能开工
 POST {{host}}/engine-blocks/{{sn}}/operations/OP70/start

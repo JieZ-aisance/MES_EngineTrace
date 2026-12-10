@@ -31,32 +31,63 @@ public static class DevDataSeeder
         await db.SaveChangesAsync(ct);
     }
 
+    // HR10：4 缸，5 个主轴承盖 × 2 颗螺栓 = 10 颗
+    private const int CylinderCount = 4;
+    private const int MainBearingBoltCount = 10;
+
     // 工艺路线 OP10–OP180，记录方式见 docs/DomainAnalysis.md 的 RecordingMode 表
+    // 参数规格（上报哪些参数、单位、合格范围）是工艺主数据，设备只报名称和值；数值是演示用的假设值
     private static Routing CreateRouting() => new(RoutingCode, "HR10 缸体机加工线", new[]
     {
         Op(10,  "定基准、粗铣底面和止推面，生成 SN 并激光打码", RecordingMode.HistoryOnly),
         Op(20,  "粗加工前端面、顶面，粗镗缸孔",                 RecordingMode.HistoryOnly),
         Op(30,  "粗加工后端面和水道",                           RecordingMode.HistoryOnly),
         Op(40,  "钻孔攻丝：轴承盖螺栓孔、油道孔",               RecordingMode.HistoryOnly),
-        Op(50,  "中间清洗",                                     RecordingMode.ParameterRecording),
-        Op(60,  "中间试漏",                                     RecordingMode.Measurement),
-        Op(70,  "装主轴承盖，多轴拧紧",                         RecordingMode.Measurement),
+        Op(50,  "中间清洗",                                     RecordingMode.ParameterRecording,
+        [
+            new("清洗液温度", ParameterType.Temperature, "°C"),
+            new("清洗压力", ParameterType.Pressure, "bar"),
+        ]),
+        Op(60,  "中间试漏",                                     RecordingMode.Measurement,
+        [
+            new("油道泄漏", ParameterType.LeakRate, "cc/min", upperLimit: 2.0m),
+            new("水道泄漏", ParameterType.LeakRate, "cc/min", upperLimit: 2.0m),
+        ]),
+        Op(70,  "装主轴承盖，多轴拧紧",                         RecordingMode.Measurement,
+            Enumerable.Range(1, MainBearingBoltCount).SelectMany(i => new ParameterSpec[]
+            {
+                new($"螺栓 {i} 扭矩", ParameterType.BoltTorque, "N·m", 50m, 55m),
+                new($"螺栓 {i} 角度", ParameterType.BoltAngle, "°", 85m, 95m),
+            })),
         Op(80,  "缸孔粗化",                                     RecordingMode.HistoryOnly),
-        Op(90,  "预热、缸孔喷涂、冷却",                         RecordingMode.ParameterRecording),
+        Op(90,  "预热、缸孔喷涂、冷却",                         RecordingMode.ParameterRecording,
+        [
+            new("预热温度", ParameterType.Temperature, "°C"),
+            new("喷涂时间", ParameterType.Duration, "s"),
+        ]),
         Op(100, "精铣顶面，缸孔上沿倒角",                       RecordingMode.HistoryOnly),
         Op(110, "精加工曲轴孔、油封孔、止推面",                 RecordingMode.HistoryOnly),
         Op(120, "精镗缸孔",                                     RecordingMode.HistoryOnly),
-        Op(130, "珩磨、分级",                                   RecordingMode.ParameterRecording),
+        Op(130, "珩磨、分级",                                   RecordingMode.ParameterRecording,
+            Enumerable.Range(1, CylinderCount)
+                .Select(i => new ParameterSpec($"缸孔 {i} 等级", ParameterType.BoreGrade))),
         Op(140, "最终清洗",                                     RecordingMode.HistoryOnly),
-        Op(150, "测量：曲轴孔、缸孔、缸孔气孔",                 RecordingMode.Measurement),
-        Op(160, "装堵塞、最终试漏",                             RecordingMode.Measurement),
+        Op(150, "测量：曲轴孔、缸孔、缸孔气孔",                 RecordingMode.Measurement,
+            Enumerable.Range(1, CylinderCount)
+                .Select(i => new ParameterSpec($"缸孔 {i} 直径", ParameterType.Dimension, "mm", 79.990m, 80.010m))
+                .Append(new ParameterSpec("曲轴孔直径", ParameterType.Dimension, "mm", 61.995m, 62.008m))),
+        Op(160, "装堵塞、最终试漏",                             RecordingMode.Measurement,
+        [
+            new("最终泄漏", ParameterType.LeakRate, "cc/min", upperLimit: 1.0m),
+        ]),
         Op(170, "裂纹检测、最终目视检查",                       RecordingMode.ManualJudgment),
         Op(180, "放行，交付装配",                               RecordingMode.HistoryOnly),
     });
 
     // 顺序号和工序编号用同一个数字：OP60 的顺序号就是 60
-    private static RoutingOperation Op(int number, string name, RecordingMode mode) =>
-        new(number, $"OP{number}", name, mode);
+    private static RoutingOperation Op(
+        int number, string name, RecordingMode mode, IEnumerable<ParameterSpec>? parameters = null) =>
+        new(number, $"OP{number}", name, mode, parameters);
 
     // 每道工序一台主设备，类型见 docs/DomainAnalysis.md 的 EquipmentType 表
     // 编号规则：类型缩写-工序号，如 LT-60 = OP60 的试漏机

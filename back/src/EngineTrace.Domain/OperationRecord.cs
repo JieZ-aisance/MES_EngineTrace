@@ -40,16 +40,21 @@ public class OperationRecord : Entity
         StartedAt = startedAt;
     }
 
-    // F4 + F5：完工，上报参数，得出工序结果
+    // F4 + F5：完工，上报值按工序的参数规格转成参数并判定，得出工序结果
+    // operation：路线里这道工序的定义，参数规格（名称、类型、单位、上下限）以它为准
     // manualResult：只有人工判定工序（OP170）才传，由质检员给出 OK / NG
     internal void Complete(
+        RoutingOperation operation,
         DateTimeOffset endedAt,
-        IEnumerable<ProcessParameter> parameters,
+        IEnumerable<ReportedValue> values,
         InspectionResult? manualResult = null)
     {
-        ArgumentNullException.ThrowIfNull(parameters);
-        var reported = parameters.ToList();
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(values);
+        var reported = values.ToList();
 
+        if (operation.OperationCode != OperationCode)
+            throw new ArgumentException($"工序定义 {operation.OperationCode} 和工序记录 {OperationCode} 不一致", nameof(operation));
         if (IsCompleted)
             throw new DomainException($"工序 {OperationCode} 已完工，不能重复完工");
         if (endedAt < StartedAt)
@@ -57,44 +62,61 @@ public class OperationRecord : Entity
         if (manualResult is not null)
             Guard.Defined(manualResult.Value, nameof(manualResult));
 
-        EnsureMatchesRecordingMode(reported, manualResult);
+        EnsureManualResult(manualResult);
+        var parameters = MatchSpecs(operation, reported);
 
-        _parameters.AddRange(reported);
+        _parameters.AddRange(parameters);
         EndedAt = endedAt;
         Result = Evaluate(manualResult);
     }
 
-    // 按记录方式检查上报内容，防止漏报导致工序被误判为 OK
-    private void EnsureMatchesRecordingMode(List<ProcessParameter> reported, InspectionResult? manualResult)
+    // 人工判定工序必须填 OK / NG，其他工序不能填
+    private void EnsureManualResult(InspectionResult? manualResult)
     {
-        if (manualResult is not null && RecordingMode != RecordingMode.ManualJudgment)
+        if (RecordingMode == RecordingMode.ManualJudgment && manualResult is null)
+            throw new DomainException($"工序 {OperationCode} 必须由质检员填写 OK / NG");
+        if (RecordingMode != RecordingMode.ManualJudgment && manualResult is not null)
             throw new DomainException($"工序 {OperationCode} 不是人工判定工序，不能填写人工判定结果");
+    }
 
-        switch (RecordingMode)
+    // 上报值和参数规格必须一一对上：
+    // - 多报（规格里没有的名称）→ 拒绝：名称写错时如果忽略，这个值会悄悄丢掉
+    // - 漏报（规格里有、没上报）→ 拒绝：否则只报合格的几项，工序就会被误判为 OK
+    // - 类型不符（该报数值却报了文本，或反过来）→ 拒绝
+    // 只记履历、人工判定的工序没有规格，所以任何上报值都算多报
+    // 参数按规格的顺序生成，类型、单位、上下限全部取自规格
+    private List<ProcessParameter> MatchSpecs(RoutingOperation operation, List<ReportedValue> reported)
+    {
+        var duplicate = reported.GroupBy(v => v.Name).FirstOrDefault(g => g.Count() > 1);
+        if (duplicate is not null)
+            throw new DomainException($"工序 {OperationCode} 的参数 {duplicate.Key} 上报了不止一次");
+
+        var unknown = reported.Where(v => operation.FindParameter(v.Name) is null).Select(v => v.Name).ToList();
+        if (unknown.Count > 0)
+            throw new DomainException($"工序 {OperationCode} 没有定义参数：{string.Join("、", unknown)}");
+
+        var byName = reported.ToDictionary(v => v.Name);
+        var missing = operation.Parameters.Where(s => !byName.ContainsKey(s.Name)).Select(s => s.Name).ToList();
+        if (missing.Count > 0)
+            throw new DomainException($"工序 {OperationCode} 缺少参数：{string.Join("、", missing)}");
+
+        return operation.Parameters.Select(spec => ToParameter(spec, byName[spec.Name])).ToList();
+    }
+
+    private ProcessParameter ToParameter(ParameterSpec spec, ReportedValue value)
+    {
+        if (spec.Type.IsText())
         {
-            case RecordingMode.HistoryOnly:
-                if (reported.Count > 0)
-                    throw new DomainException($"工序 {OperationCode} 只记履历，不接收参数");
-                break;
+            if (value.TextValue is null)
+                throw new DomainException($"工序 {OperationCode} 的参数 {spec.Name} 应上报文本值");
 
-            case RecordingMode.Measurement:
-                if (reported.Count == 0)
-                    throw new DomainException($"工序 {OperationCode} 必须上报测量值");
-                var unjudged = reported.FirstOrDefault(p => !p.IsJudged);
-                if (unjudged is not null)
-                    throw new DomainException($"工序 {OperationCode} 的测量值 {unjudged.Name} 缺少上下限，无法判定");
-                break;
-
-            case RecordingMode.ParameterRecording:
-                if (reported.Count == 0)
-                    throw new DomainException($"工序 {OperationCode} 必须上报工艺参数");
-                break;
-
-            case RecordingMode.ManualJudgment:
-                if (manualResult is null)
-                    throw new DomainException($"工序 {OperationCode} 必须由质检员填写 OK / NG");
-                break;
+            return new ProcessParameter(spec.Name, spec.Type, value.TextValue);
         }
+
+        if (value.Value is null)
+            throw new DomainException($"工序 {OperationCode} 的参数 {spec.Name} 应上报数值");
+
+        return new ProcessParameter(spec.Name, spec.Type, value.Value.Value, spec.Unit!, spec.LowerLimit, spec.UpperLimit);
     }
 
     // 任一参数 NG 或人工判定 NG → 工序 NG；
