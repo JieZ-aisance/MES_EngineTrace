@@ -34,6 +34,15 @@ public static class LookupExtensions
             ?? throw new NotFoundException($"工号 {number} 不存在");
     }
 
+    // 按路线编号查（外部系统如 ERP 只知道编号），查不到是调用方传错了，404
+    public static async Task<Routing> GetRoutingByCodeAsync(
+        this EngineTraceDbContext db, string routingCode, CancellationToken ct)
+    {
+        var code = routingCode.Trim();
+        return await db.Routings.SingleOrDefaultAsync(r => r.Code == code, ct)
+            ?? throw new NotFoundException($"工艺路线 {code} 不存在");
+    }
+
     // 按 Id 取缸体所走的工艺路线。缸体的 RoutingId 有外键保证，查不到说明数据被破坏，属于程序错误（500）
     // 路线工序是从属类型，EF 会随路线一起读出，不需要 Include
     public static Task<Routing> GetRoutingAsync(

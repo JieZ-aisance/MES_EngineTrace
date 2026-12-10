@@ -4,6 +4,7 @@ using EngineTrace.Application.EngineBlocks.GetEngineBlockTrace;
 using EngineTrace.Application.EngineBlocks.ReleaseEngineBlock;
 using EngineTrace.Application.EngineBlocks.ScrapEngineBlock;
 using EngineTrace.Application.EngineBlocks.StartOperation;
+using EngineTrace.Application.WorkOrders.ImportWorkOrder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<ReleaseEngineBlockHandler>();
         services.AddScoped<ScrapEngineBlockHandler>();
         services.AddScoped<GetEngineBlockTraceHandler>();
+        services.AddScoped<ImportWorkOrderHandler>();
         return services;
     }
 }
