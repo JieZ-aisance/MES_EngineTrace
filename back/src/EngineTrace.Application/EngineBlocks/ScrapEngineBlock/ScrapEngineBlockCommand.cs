@@ -1,6 +1,7 @@
 namespace EngineTrace.Application.EngineBlocks.ScrapEngineBlock;
 
-// F7：质检员处置挂起件，判定报废
-public record ScrapEngineBlockCommand
-{
-}
+// F7：质检员处置挂起件，判定报废（Phase 1 挂起件只能报废，返修和让步放行在 Phase 2）
+public record ScrapEngineBlockCommand(
+    string SerialNumber,          // 缸体 SN，必须处于挂起状态
+    string EmployeeNumber,        // 质检员工号：只有质检员能判报废，记录下来用于追溯
+    DateTimeOffset? ScrappedAt);  // 判定时间；不传则用服务器当前时间
