@@ -12,17 +12,18 @@ Content-Type: application/json
 }
 
 ### F3：开工（设备扫码后请求互锁）。startedAt 可省略，省略时用服务器时间
-POST {{host}}/engine-blocks/SN-001/operations/OP20/start
+# 生成 SN 不会自动记录 OP10，第一道要从 OP10 开工；之后每道工序都是"开工 → 完工"，不能跳序
+POST {{host}}/engine-blocks/SN-001/operations/OP10/start
 Content-Type: application/json
 
 {
-  "equipmentCode": "MC-20",
+  "equipmentCode": "MC-10",
   "employeeNumber": "E1001",
   "startedAt": "2026-12-09T08:00:00+01:00"
 }
 
 ### F4：完工，只记履历的工序（OP10–40 等）：不传参数。endedAt 可省略
-POST {{host}}/engine-blocks/SN-001/operations/OP20/complete
+POST {{host}}/engine-blocks/SN-001/operations/OP10/complete
 Content-Type: application/json
 
 {
@@ -57,6 +58,14 @@ Content-Type: application/json
 
 {
   "manualResult": "OK"
+}
+
+### F8：放行，记录料架号。要求 OP10–OP180 全部合格完工（OP180 先开工、完工，再调这个）
+POST {{host}}/engine-blocks/SN-001/release
+Content-Type: application/json
+
+{
+  "rackNumber": "RK-007"
 }
 
 ###

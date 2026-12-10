@@ -1,5 +1,6 @@
 using EngineTrace.Application.EngineBlocks.CompleteOperation;
 using EngineTrace.Application.EngineBlocks.CreateEngineBlock;
+using EngineTrace.Application.EngineBlocks.ReleaseEngineBlock;
 using EngineTrace.Application.EngineBlocks.StartOperation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<CreateEngineBlockHandler>();
         services.AddScoped<StartOperationHandler>();
         services.AddScoped<CompleteOperationHandler>();
+        services.AddScoped<ReleaseEngineBlockHandler>();
         return services;
     }
 }
