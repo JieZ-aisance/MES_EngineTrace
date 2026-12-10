@@ -1,6 +1,17 @@
 # 变量名不要带点号：Rider 会把 {{a.b}} 当成"对象 a 的属性 b"，导致替换失败
 @host = http://localhost:5054
 
+### F1：接收工单（模拟 ERP 下达）。路线编号必须已存在（种子数据里是 EB-HR10-V1）；同一工单号再发一次返回 409
+POST {{host}}/work-orders
+Content-Type: application/json
+
+{
+  "orderNumber": "WO-20261210-001",
+  "productModel": "HR10",
+  "plannedQuantity": 50,
+  "routingCode": "EB-HR10-V1"
+}
+
 ### F2：OP10 生成 SN（需要数据库里已有这张工单）
 POST {{host}}/engine-blocks
 Content-Type: application/json
@@ -59,6 +70,17 @@ Content-Type: application/json
 {
   "manualResult": "OK"
 }
+
+### F7：报废挂起件。只有质检员（E2001）能判；缸体必须是 OnHold。scrappedAt 可省略
+POST {{host}}/engine-blocks/SN-001/scrap
+Content-Type: application/json
+
+{
+  "employeeNumber": "E2001"
+}
+
+### F9：按 SN 查询履历（验收场景 4：查 FullFlow.http 跑过的 SN，能看到 18 道工序和 OP70 每颗螺栓的扭矩）
+GET {{host}}/engine-blocks/SN-102/trace
 
 ### F8：放行，记录料架号。要求 OP10–OP180 全部合格完工（OP180 先开工、完工，再调这个）
 POST {{host}}/engine-blocks/SN-001/release

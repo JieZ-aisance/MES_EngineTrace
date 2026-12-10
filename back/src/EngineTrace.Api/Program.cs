@@ -45,5 +45,6 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.MapEngineBlockEndpoints();
+app.MapWorkOrderEndpoints();
 
 app.Run();
