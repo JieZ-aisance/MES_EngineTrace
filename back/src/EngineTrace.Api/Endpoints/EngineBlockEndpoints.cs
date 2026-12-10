@@ -1,5 +1,7 @@
+using EngineTrace.Application.EngineBlocks.CompleteOperation;
 using EngineTrace.Application.EngineBlocks.CreateEngineBlock;
 using EngineTrace.Application.EngineBlocks.StartOperation;
+using EngineTrace.Domain;
 
 namespace EngineTrace.Api.Endpoints;
 
@@ -42,6 +44,24 @@ public static class EngineBlockEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        // F4 + F5 + F6：完工，上报参数；MES 判定 OK / NG，NG 自动挂起
+        // 200 = 已记录，响应里带工序结果和缸体状态（OnHold 时设备应把缸体下线）
+        // 422 = 不接受（没在做这道工序、漏报测量值、挂起件等）
+        group.MapPost("/{serialNumber}/operations/{operationCode}/complete",
+                async (string serialNumber, string operationCode, CompleteOperationRequest request,
+                       CompleteOperationHandler handler, CancellationToken ct) =>
+                {
+                    var command = new CompleteOperationCommand(
+                        serialNumber, operationCode, request.EndedAt, request.Parameters, request.ManualResult);
+                    return Results.Ok(await handler.HandleAsync(command, ct));
+                })
+            .WithName("CompleteOperation")
+            .Produces<CompleteOperationResult>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         return app;
     }
 
@@ -51,4 +71,9 @@ public static class EngineBlockEndpoints
     public record StartOperationRequest(string EquipmentCode, string EmployeeNumber, DateTimeOffset? StartedAt);
 
     public record StartOperationResponse(Guid OperationRecordId);
+
+    public record CompleteOperationRequest(
+        DateTimeOffset? EndedAt,
+        IReadOnlyList<ParameterInput>? Parameters,
+        InspectionResult? ManualResult);
 }

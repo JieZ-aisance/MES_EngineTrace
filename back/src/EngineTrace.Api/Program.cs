@@ -4,6 +4,7 @@ using EngineTrace.Application;
 using EngineTrace.Persistence;
 using EngineTrace.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,10 @@ builder.Services.AddPersistence(
     ?? throw new InvalidOperationException("缺少连接字符串 ConnectionStrings:EngineTrace"));
 
 builder.Services.AddApplication();
+
+// JSON 里的枚举用名字（"LeakRate"、"OK"、"OnHold"），不用数字：设备和人都看得懂，和数据库的存法一致
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // 异常 → HTTP 状态码，统一用 ProblemDetails 格式返回
 builder.Services.AddProblemDetails();

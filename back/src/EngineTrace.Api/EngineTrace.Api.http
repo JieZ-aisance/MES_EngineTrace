@@ -21,4 +21,42 @@ Content-Type: application/json
   "startedAt": "2026-12-09T08:00:00+01:00"
 }
 
+### F4：完工，只记履历的工序（OP10–40 等）：不传参数。endedAt 可省略
+POST {{host}}/engine-blocks/SN-001/operations/OP20/complete
+Content-Type: application/json
+
+{
+  "endedAt": "2026-12-09T08:05:00+01:00"
+}
+
+### F4 + F5：完工，测量值判定（OP60）：带上下限，超差即 NG，缸体自动挂起（响应里 blockStatus = OnHold）
+POST {{host}}/engine-blocks/SN-001/operations/OP60/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "油道泄漏", "type": "LeakRate", "value": 1.2, "unit": "cc/min", "upperLimit": 2.0 },
+    { "name": "水道泄漏", "type": "LeakRate", "value": 0.8, "unit": "cc/min", "upperLimit": 2.0 }
+  ]
+}
+
+### F4：完工，工艺参数（OP130）：缸孔等级是文本值，只记录不判定
+POST {{host}}/engine-blocks/SN-001/operations/OP130/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "缸孔 1 等级", "type": "BoreGrade", "textValue": "A" },
+    { "name": "缸孔 2 等级", "type": "BoreGrade", "textValue": "B" }
+  ]
+}
+
+### F4：完工，人工判定（OP170）：质检员填 OK / NG
+POST {{host}}/engine-blocks/SN-001/operations/OP170/complete
+Content-Type: application/json
+
+{
+  "manualResult": "OK"
+}
+
 ###
