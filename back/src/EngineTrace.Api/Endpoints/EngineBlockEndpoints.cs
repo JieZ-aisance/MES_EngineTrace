@@ -1,5 +1,8 @@
 using EngineTrace.Application.EngineBlocks.CompleteOperation;
 using EngineTrace.Application.EngineBlocks.CreateEngineBlock;
+using EngineTrace.Application.EngineBlocks.GetEngineBlockTrace;
+using EngineTrace.Application.EngineBlocks.ReleaseEngineBlock;
+using EngineTrace.Application.EngineBlocks.ScrapEngineBlock;
 using EngineTrace.Application.EngineBlocks.StartOperation;
 using EngineTrace.Domain;
 
@@ -62,6 +65,47 @@ public static class EngineBlockEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        // F8：OP180 放行，记录料架号。前提是 OP180 本身也已开工并合格完工
+        // 204 = 已放行，状态变为 ReadyForAssembly；422 = 有工序未合格完成、缸体已挂起 / 报废 / 放行过
+        group.MapPost("/{serialNumber}/release",
+                async (string serialNumber, ReleaseEngineBlockRequest request,
+                       ReleaseEngineBlockHandler handler, CancellationToken ct) =>
+                {
+                    await handler.HandleAsync(new ReleaseEngineBlockCommand(serialNumber, request.RackNumber), ct);
+                    return Results.NoContent();
+                })
+            .WithName("ReleaseEngineBlock")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        // F7：质检员处置挂起件，判定报废
+        // 204 = 已报废；422 = 缸体不是挂起状态，或工号不是质检员
+        group.MapPost("/{serialNumber}/scrap",
+                async (string serialNumber, ScrapEngineBlockRequest request,
+                       ScrapEngineBlockHandler handler, CancellationToken ct) =>
+                {
+                    var command = new ScrapEngineBlockCommand(serialNumber, request.EmployeeNumber, request.ScrappedAt);
+                    await handler.HandleAsync(command, ct);
+                    return Results.NoContent();
+                })
+            .WithName("ScrapEngineBlock")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        // F9：按 SN 查询履历：每道工序的设备、人员、时间、参数、结果
+        group.MapGet("/{serialNumber}/trace",
+                async (string serialNumber, GetEngineBlockTraceHandler handler, CancellationToken ct) =>
+                    Results.Ok(await handler.HandleAsync(new GetEngineBlockTraceQuery(serialNumber), ct)))
+            .WithName("GetEngineBlockTrace")
+            .Produces<EngineBlockTraceDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return app;
     }
 
@@ -76,4 +120,8 @@ public static class EngineBlockEndpoints
         DateTimeOffset? EndedAt,
         IReadOnlyList<ParameterInput>? Parameters,
         InspectionResult? ManualResult);
+
+    public record ReleaseEngineBlockRequest(string RackNumber);
+
+    public record ScrapEngineBlockRequest(string EmployeeNumber, DateTimeOffset? ScrappedAt);
 }
