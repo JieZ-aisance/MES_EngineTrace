@@ -10,7 +10,7 @@ n-tier大单体后端架构 四层架构 backend/src/ ├── EngineTrace.Api/
 ├── EngineTrace.Application/ → 引用 Persistence、Domain ├── EngineTrace.Persistence/ → 引用 Domain，安装 EF Core └──
 EngineTrace.Domain/ → 不引用任何项目
 
-前端暂时写react（TypeScript） 数据库用postgreSql
+前端用 Blazor（C#），数据库用 PostgreSQL（本地用 Docker Compose 运行，见 docs/ArchitectureDecisions.md）
 
 ## ERP, MES, PLC (CNC)职责界限 -- 依据 ISA 95
 
