@@ -3,6 +3,7 @@
     <ItemGroup>
         <ProjectReference Include="..\EngineTrace.Persistence\EngineTrace.Persistence.csproj"/>
         <ProjectReference Include="..\EngineTrace.Domain\EngineTrace.Domain.csproj"/>
+        <ProjectReference Include="..\EngineTrace.Plugins.Abstractions\EngineTrace.Plugins.Abstractions.csproj"/>
     </ItemGroup>
 
     <PropertyGroup>

@@ -1,5 +1,6 @@
 using EngineTrace.Application.EngineBlocks.CompleteOperation;
 using EngineTrace.Application.EngineBlocks.CreateEngineBlock;
+using EngineTrace.Application.EngineBlocks.GetEngineBlocks;
 using EngineTrace.Application.EngineBlocks.GetEngineBlockTrace;
 using EngineTrace.Application.EngineBlocks.ReleaseEngineBlock;
 using EngineTrace.Application.EngineBlocks.ScrapEngineBlock;
@@ -16,11 +17,21 @@ public static class EngineBlockEndpoints
     {
         var group = app.MapGroup("/engine-blocks").WithTags("EngineBlocks");
 
+        // 缸体列表：?status=OnHold 查挂起待处置的；?workOrderNumber= 按工单筛选；?take= 最多返回多少条（默认 100，上限 500）
+        group.MapGet("/",
+                async (EngineBlockStatus? status, string? workOrderNumber, int? take,
+                       GetEngineBlocksHandler handler, CancellationToken ct) =>
+                    Results.Ok(await handler.HandleAsync(new GetEngineBlocksQuery(status, workOrderNumber, take ?? 100), ct)))
+            .WithName("GetEngineBlocks")
+            .Produces<IReadOnlyList<EngineBlockSummaryDto>>()
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+
         // F2：OP10 生成 SN，绑定毛坯批次
         group.MapPost("/", async (CreateEngineBlockCommand command, CreateEngineBlockHandler handler, CancellationToken ct) =>
             {
                 var id = await handler.HandleAsync(command, ct);
-                return Results.Created($"/engine-blocks/{id}", new CreateEngineBlockResponse(id));
+                // Location 指向这块缸体的履历查询（按 SN）
+                return Results.Created($"/engine-blocks/{Uri.EscapeDataString(command.SerialNumber.Trim())}/trace", new CreateEngineBlockResponse(id));
             })
             .WithName("CreateEngineBlock")
             .Produces<CreateEngineBlockResponse>(StatusCodes.Status201Created)
@@ -30,18 +41,17 @@ public static class EngineBlockEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         // F3：开工（设备扫码后请求互锁）。SN 和工序编号在路径里，其余在请求体里
-        // 200 = 允许开工；422 = 不允许（挂起件、跳序、已做过等），设备据此拒绝加工
+        // 200 = 允许开工，响应是作业指令（程序号 + 要上报的参数和合格范围）；422 = 不允许（挂起件、跳序、已做过等），设备据此拒绝加工
         group.MapPost("/{serialNumber}/operations/{operationCode}/start",
                 async (string serialNumber, string operationCode, StartOperationRequest request,
                        StartOperationHandler handler, CancellationToken ct) =>
                 {
                     var command = new StartOperationCommand(
                         serialNumber, operationCode, request.EquipmentCode, request.EmployeeNumber, request.StartedAt);
-                    var id = await handler.HandleAsync(command, ct);
-                    return Results.Ok(new StartOperationResponse(id));
+                    return Results.Ok(await handler.HandleAsync(command, ct));
                 })
             .WithName("StartOperation")
-            .Produces<StartOperationResponse>()
+            .Produces<StartOperationResult>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
@@ -113,8 +123,6 @@ public static class EngineBlockEndpoints
 
     // 请求体只放路径里没有的字段；Api 层把"路径 + 请求体"拼成 Application 层的 Command
     public record StartOperationRequest(string EquipmentCode, string EmployeeNumber, DateTimeOffset? StartedAt);
-
-    public record StartOperationResponse(Guid OperationRecordId);
 
     public record CompleteOperationRequest(
         DateTimeOffset? EndedAt,

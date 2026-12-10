@@ -1,0 +1,28 @@
+@* 概览页的一个数字卡片；有 Href 时整张卡片可以点击 *@
+<div class="col-6 col-md">
+    <div class="card h-100 shadow-sm">
+        <div class="card-body py-3">
+            <div class="text-muted small">@Label</div>
+            @if (Href is null)
+            {
+                <div class="fs-3 fw-semibold @Css">@Value</div>
+            }
+            else
+            {
+                <a class="fs-3 fw-semibold text-decoration-none stretched-link @Css" href="@Href">@Value</a>
+            }
+            @if (Hint is not null)
+            {
+                <div class="text-muted" style="font-size:.75rem">@Hint</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string? Css { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string? Hint { get; set; }
+}

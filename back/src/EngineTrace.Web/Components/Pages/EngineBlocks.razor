@@ -1,0 +1,141 @@
+@page "/engine-blocks"
+@inject MesApiClient Mes
+@inject NavigationManager Nav
+
+<PageTitle>缸体 · EngineTrace</PageTitle>
+
+<h1 class="h3 mb-3">缸体</h1>
+
+<div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+    <div>
+        <label class="form-label small mb-0">状态</label>
+        <select class="form-select form-select-sm" value="@Status" @onchange="e => ApplyFilter(e.Value?.ToString(), WorkOrderNumber)">
+            <option value="">全部</option>
+            @foreach (var s in Statuses)
+            {
+                <option value="@s">@Display.StatusText(s)</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small mb-0">工单号</label>
+        <input class="form-control form-control-sm" value="@WorkOrderNumber" placeholder="全部"
+               @onchange="e => ApplyFilter(Status, e.Value?.ToString())" />
+    </div>
+    <button class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync">刷新</button>
+</div>
+
+@if (Status == "OnHold")
+{
+    <div class="d-flex gap-2 align-items-center mb-2">
+        <span class="small text-muted">挂起件处置（Phase 1 只能判报废，只有质检员可以操作）。质检员工号：</span>
+        <input class="form-control form-control-sm" style="width:8rem" @bind="inspector" placeholder="E2001" />
+    </div>
+}
+
+@if (message is not null)
+{
+    <div class="alert @(messageOk ? "alert-success" : "alert-danger") py-1 px-2 small">@message</div>
+}
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">无法读取 MES 数据：@error</div>
+}
+else if (blocks is null)
+{
+    <p class="text-muted">加载中…</p>
+}
+else if (blocks.Count == 0)
+{
+    <p class="text-muted">没有符合条件的缸体。</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>SN</th><th>状态</th><th>工单</th><th>毛坯批次</th>
+                <th class="text-end">已完工工序</th><th>最近工序</th><th>最近动作</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var b in blocks)
+            {
+                <tr>
+                    <td><a href="trace/@Uri.EscapeDataString(b.SerialNumber)">@b.SerialNumber</a></td>
+                    <td><span class="badge @Display.StatusBadge(b.Status)">@Display.StatusText(b.Status)</span></td>
+                    <td>@b.WorkOrderNumber</td>
+                    <td>@b.CastingBatchNumber</td>
+                    <td class="text-end">@b.CompletedOperations</td>
+                    <td>
+                        @b.LastOperationCode
+                        @if (b.LastOperationResult is not null)
+                        {
+                            <span class="badge @Display.ResultBadge(b.LastOperationResult) ms-1">@b.LastOperationResult</span>
+                        }
+                    </td>
+                    <td class="small text-muted">@Display.Time(b.LastActivityAt)</td>
+                    <td class="text-end">
+                        @if (b.Status == "OnHold")
+                        {
+                            <button class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => ScrapAsync(b.SerialNumber)">判报废</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="small text-muted">最多显示 @Take 条，最近有动作的在前。</p>
+}
+
+@code {
+    private static readonly string[] Statuses = ["InProduction", "OnHold", "Scrapped", "ReadyForAssembly"];
+    private const int Take = 200;
+
+    // 筛选条件放在地址里（?status=OnHold），可以直接分享链接，概览页的"挂起"卡片也链到这里
+    [SupplyParameterFromQuery] public string? Status { get; set; }
+    [SupplyParameterFromQuery] public string? WorkOrderNumber { get; set; }
+
+    private IReadOnlyList<EngineBlockSummary>? blocks;
+    private string? error;
+    private string inspector = "";
+    private bool busy;
+    private string? message;
+    private bool messageOk;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private void ApplyFilter(string? status, string? workOrderNumber) =>
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["status"] = string.IsNullOrEmpty(status) ? null : status,
+            ["workOrderNumber"] = string.IsNullOrWhiteSpace(workOrderNumber) ? null : workOrderNumber.Trim(),
+        }));
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            error = null;
+            blocks = await Mes.GetEngineBlocksAsync(Status, WorkOrderNumber, Take);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    // 权限（只有质检员）、状态（只有挂起件）都由 MES 判断，这里只显示结果
+    private async Task ScrapAsync(string serialNumber)
+    {
+        busy = true;
+        var result = await Mes.ScrapAsync(serialNumber, inspector);
+        busy = false;
+
+        messageOk = result.Success;
+        message = result.Success ? $"{serialNumber} 已判定报废" : $"{serialNumber}：{result.Error}";
+        if (result.Success)
+            await LoadAsync();
+    }
+}

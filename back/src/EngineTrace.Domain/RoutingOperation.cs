@@ -15,10 +15,15 @@ public sealed record RoutingOperation
     // 记录方式：决定完工时必须上报什么
     public RecordingMode RecordingMode { get; }
 
+    // 设备程序号（如 CNC 加工程序）：开工时 MES 下发给设备，告诉它这块缸体用几号程序加工
+    // 可选：没有程序的工序（如人工检验台）为 null
+    public string? ProgramNumber { get; }
+
     // 参数规格：这道工序要上报哪些参数、单位、合格范围（主数据，由工艺工程师维护）
     // 只有测量值、工艺参数两种记录方式有规格；其余为空
     private readonly List<ParameterSpec> _parameters = new();
-    public IReadOnlyList<ParameterSpec> Parameters => _parameters.AsReadOnly();
+    // 按 Position 排：EF 从数据库读回来时不保证顺序
+    public IReadOnlyList<ParameterSpec> Parameters => _parameters.OrderBy(p => p.Position).ToList();
 
     // 给 EF Core 以后从数据库重建对象用，业务代码不调用
     // 公开构造函数里的 parameters 是集合，EF 没法通过构造函数传入，所以要这个无参版本
@@ -29,7 +34,8 @@ public sealed record RoutingOperation
         string operationCode,
         string name,
         RecordingMode recordingMode,
-        IEnumerable<ParameterSpec>? parameters = null)
+        IEnumerable<ParameterSpec>? parameters = null,
+        string? programNumber = null)
     {
         if (sequence <= 0)
             throw new ArgumentOutOfRangeException(nameof(sequence), sequence, "顺序号必须大于 0");
@@ -38,10 +44,11 @@ public sealed record RoutingOperation
         OperationCode = OperationRecord.NormalizeCode(Guard.NotEmpty(operationCode, nameof(operationCode)));
         Name = Guard.NotEmpty(name, nameof(name));
         RecordingMode = Guard.Defined(recordingMode, nameof(recordingMode));
+        ProgramNumber = programNumber is null ? null : Guard.NotEmpty(programNumber, nameof(programNumber));
 
         var specs = parameters?.ToList() ?? [];
         EnsureMatchesRecordingMode(specs);
-        _parameters.AddRange(specs);
+        _parameters.AddRange(specs.Select((spec, i) => spec with { Position = i + 1 }));
     }
 
     // 找不到返回 null。名称和 ParameterSpec 一样去掉首尾空格再比较

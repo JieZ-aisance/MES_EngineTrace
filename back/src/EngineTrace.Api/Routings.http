@@ -1,0 +1,38 @@
+# 工艺路线：查询、按新工序顺序发新版本（原路线不变，规则 R17 / R18）
+# 前端"工艺路线"页面拖动排序后调用的就是下面的 POST
+
+@host = http://localhost:5054
+
+### 路线列表（含用这条路线的工单数）
+GET {{host}}/routings
+
+### 路线详情：工序按顺序，带参数规格和程序号
+GET {{host}}/routings/EB-HR10-V1
+
+### 发新版本：OP20 和 OP30 互换 → 201
+# 重复执行 → 409（编号已存在），改 newCode 再试
+POST {{host}}/routings/EB-HR10-V1/versions
+Content-Type: application/json
+
+{
+  "newCode": "EB-HR10-V2",
+  "newName": "HR10 缸体（OP30 前移）",
+  "operationOrder": ["OP10","OP30","OP20","OP40","OP50","OP60","OP70","OP80","OP90",
+                     "OP100","OP110","OP120","OP130","OP140","OP150","OP160","OP170","OP180"]
+}
+
+### 移动第一道工序 → 422
+POST {{host}}/routings/EB-HR10-V1/versions
+Content-Type: application/json
+
+{
+  "newCode": "EB-HR10-V9",
+  "operationOrder": ["OP20","OP10","OP30","OP40","OP50","OP60","OP70","OP80","OP90",
+                     "OP100","OP110","OP120","OP130","OP140","OP150","OP160","OP170","OP180"]
+}
+
+### 缺工序 → 422
+POST {{host}}/routings/EB-HR10-V1/versions
+Content-Type: application/json
+
+{ "newCode": "EB-HR10-V9", "operationOrder": ["OP10","OP180"] }

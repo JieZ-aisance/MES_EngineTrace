@@ -1,0 +1,42 @@
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">EngineTrace MES</a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="nav flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> 生产概览
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="work-orders">
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> 工单
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="engine-blocks">
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> 缸体
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="trace">
+                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> 履历查询
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="routings">
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> 工艺路线
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="tools">
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> 刀具（插件）
+            </NavLink>
+        </div>
+    </nav>
+</div>

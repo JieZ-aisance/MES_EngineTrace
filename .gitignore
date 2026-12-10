@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# 插件编译输出（主程序运行时从这里加载）
+back/plugins/

@@ -134,8 +134,10 @@ public class PersistenceTests(DatabaseFixture fixture)
 
         // 参数规格随路线一起存取（嵌套的从属类型）
         var leak = Assert.Single(routing.Find("OP60")!.Parameters);
-        Assert.Equal(new ParameterSpec("油道泄漏", ParameterType.LeakRate, "cc/min", upperLimit: 2.0m), leak);
-        Assert.Equal(2, routing.Find("OP130")!.Parameters.Count);
+        Assert.Equal(("油道泄漏", 1, ParameterType.LeakRate, "cc/min", (decimal?)null, (decimal?)2.0m),
+            (leak.Name, leak.Position, leak.Type, leak.Unit, leak.LowerLimit, leak.UpperLimit));
+        // 读回来按配置时的顺序排列（Position 1、2…）
+        Assert.Equal([1, 2], routing.Find("OP130")!.Parameters.Select(p => p.Position));
         Assert.Empty(routing.Find("OP10")!.Parameters);
     }
 

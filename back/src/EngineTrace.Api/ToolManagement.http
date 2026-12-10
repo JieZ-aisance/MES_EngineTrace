@@ -1,0 +1,38 @@
+# Phase 2：刀具管理插件
+# 用法：先编译整个解决方案（插件会被复制到 back/plugins/ToolManagement/）→ 启动 API（日志里有"已加载插件 刀具管理"）
+# 演示数据：MC-120（OP120 精镗）上的 T120-01 寿命只有 20 次。
+# 20 块缸体过了 OP120 之后，下一块在 OP120 开工会被拒绝（422："…寿命已到…请先换刀再开工"），换刀之后才能开工
+# 模拟器（produce --count 25）遇到这个拒绝会像操作工一样自动换刀，输出里能看到 [换刀]
+
+@host = http://localhost:5054
+@sn = SN-001
+
+### 已加载的插件 → [{ "name": "刀具管理", "route": "/plugins/tool-management" }]
+GET {{host}}/plugins
+
+### 全部刀具：usedCount 已用次数、remaining 剩余、wornOut 是否到寿命
+GET {{host}}/plugins/tool-management/tools
+
+### 某台设备上的刀具
+GET {{host}}/plugins/tool-management/tools?equipmentCode=MC-120
+
+### 换刀 → 200，usedCount 清零
+POST {{host}}/plugins/tool-management/tools/T120-01/change
+Content-Type: application/json
+
+{ "employeeNumber": "E1001" }
+
+### 换刀记录
+GET {{host}}/plugins/tool-management/tools/T120-01/changes
+
+### 追溯：这块缸体用过哪些刀
+GET {{host}}/plugins/tool-management/engine-blocks/{{sn}}/tools
+
+### 反查：这把刀加工过哪些缸体（崩刃时找出要复检的缸体）
+GET {{host}}/plugins/tool-management/tools/T120-01/engine-blocks
+
+### 新装一把刀 → 201；刀号重复 → 409
+POST {{host}}/plugins/tool-management/tools
+Content-Type: application/json
+
+{ "toolCode": "T30-01", "equipmentCode": "MC-30", "description": "Φ12 立铣刀", "lifeLimit": 400 }

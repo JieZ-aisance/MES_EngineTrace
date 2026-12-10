@@ -12,6 +12,19 @@ EngineTrace.Domain/ → 不引用任何项目
 
 前端用 Blazor（C#），数据库用 PostgreSQL（本地用 Docker Compose 运行，见 docs/ArchitectureDecisions.md）
 
+围绕 API 的其他项目（都只通过 HTTP 调 API，不引用后端项目）：
+
+```
+back/
+├── src/
+│   ├── EngineTrace.Web/                     → Blazor 前端（Interactive Server）：生产概览、工单、缸体、SN 履历、工艺路线（拖动排序发新版本）、刀具（插件）
+│   ├── EngineTrace.Mcp/                     → MCP 服务器：AI 助手读取 MES 数据，生成生产报告
+│   ├── EngineTrace.Plugins.Abstractions/    → Phase 2 插件契约：插件入口、开工检查 / 完工通知钩子
+│   └── EngineTrace.Plugins.ToolManagement/  → 示例插件：刀具寿命管理（主程序不引用，启动时从 back/plugins/ 加载）
+└── tools/
+    └── EngineTrace.Simulator/               → 设备模拟器：模拟 PLC / CNC 开工、上报测量值、完工
+```
+
 ## ERP, MES, PLC (CNC)职责界限 -- 依据 ISA 95
 
 ### 1，现场设备，工人也算这里
@@ -52,4 +65,52 @@ MES ──这个 SN、用几号程序、工艺参数──→ PLC / CNC MES ←�
 ## AI 融入
 
 MCP曾实时总结生成生产报告，包含产量，故障率，等 
+
+实现：`EngineTrace.Mcp`（stdio 传输），只读工具 `get_production_summary`、`list_work_orders`、`list_engine_blocks`、
+`get_engine_block_trace`，以及提示词 `production_report`（按固定结构写日报 / 周报）。
+
+## 运行
+
+都在 `back/` 下执行。
+
+```bash
+docker compose -f ../docker-compose.yml up -d     # 1. 数据库（PostgreSQL + pgAdmin；第一次先在仓库根目录 cp .env.example .env）
+dotnet build                                      # 2. 编译（同时把刀具管理插件复制到 back/plugins/）
+dotnet run --project src/EngineTrace.Api          # 3. API：http://localhost:5054，开发环境自动迁移 + 种子数据
+dotnet run --project src/EngineTrace.Web          # 4. 前端：http://localhost:5080
+```
+
+设备模拟器（API 启动后）：
+
+```bash
+dotnet run --project tools/EngineTrace.Simulator -- scenarios              # 跑 4 个验收场景，逐项打印 [通过] / [失败]
+dotnet run --project tools/EngineTrace.Simulator -- produce --count 20     # 连续生产 20 块，随机 NG，看产量和合格率
+dotnet run --project tools/EngineTrace.Simulator -- help                   # 全部参数
+```
+
+AI 生产报告（Claude Code，API 启动后）：
+
+```bash
+claude mcp add enginetrace -- dotnet run --project src/EngineTrace.Mcp
+```
+
+然后对 Claude 说"用 enginetrace 写今天的生产报告"，或者选提示词 `production_report`。API 地址不是 5054 时设环境变量 `ENGINETRACE_API_URL`。
+
+手动测试接口：`src/EngineTrace.Api/*.http`（FullFlow、QualityGate、SkipOperation 对应验收场景，Routings 是路线版本，ToolManagement 是插件）。
+
+**种子数据改过之后要重建开发库**：种子只在库里没有工艺路线时才写入。例如新加的程序号（`program_number`）、参数规格的顺序（`position`）在旧库里是空的 / 0，履历里的参数顺序会乱：
+
+```bash
+docker compose -f ../docker-compose.yml exec postgres psql -U engintrace -d postgres -c "DROP DATABASE engintrace WITH (FORCE)"
+# 再启动 API，会重新建表、写种子
+```
+
+## Phase 2：插件
+
+插件是一个单独编译的程序集，主程序不引用它，启动时扫描插件目录（开发环境 `back/plugins/`，配置 `Plugins:Directory`）加载。
+插件可以：注册自己的服务、建自己的表（独立 schema）、提供接口（挂在 `/plugins/{名称}` 下）、
+在开工前拒绝开工（`IOperationStartGuard`，MES 返回 422）、在完工后收到通知（`IOperationCompletedObserver`）。
+
+示例插件"刀具管理"：每台设备上的刀具有寿命，到寿命拒绝开工；完工后计数并记录每块缸体用了哪些刀；换刀清零；
+可以按 SN 查用过的刀，按刀号反查加工过的缸体。演示数据里 MC-120 的精镗刀 T120-01 寿命 20 次。
 

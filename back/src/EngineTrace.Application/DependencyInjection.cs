@@ -1,9 +1,14 @@
 using EngineTrace.Application.EngineBlocks.CompleteOperation;
 using EngineTrace.Application.EngineBlocks.CreateEngineBlock;
+using EngineTrace.Application.EngineBlocks.GetEngineBlocks;
 using EngineTrace.Application.EngineBlocks.GetEngineBlockTrace;
 using EngineTrace.Application.EngineBlocks.ReleaseEngineBlock;
 using EngineTrace.Application.EngineBlocks.ScrapEngineBlock;
 using EngineTrace.Application.EngineBlocks.StartOperation;
+using EngineTrace.Application.Reports.GetProductionSummary;
+using EngineTrace.Application.Routings.CreateRoutingVersion;
+using EngineTrace.Application.Routings.GetRoutings;
+using EngineTrace.Application.WorkOrders.GetWorkOrders;
 using EngineTrace.Application.WorkOrders.ImportWorkOrder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -27,6 +32,13 @@ public static class DependencyInjection
         services.AddScoped<ScrapEngineBlockHandler>();
         services.AddScoped<GetEngineBlockTraceHandler>();
         services.AddScoped<ImportWorkOrderHandler>();
+        services.AddScoped<CreateRoutingVersionHandler>();
+
+        // 只读查询：前端页面、MES → ERP 回报、AI 生产报告共用
+        services.AddScoped<GetEngineBlocksHandler>();
+        services.AddScoped<GetWorkOrdersHandler>();
+        services.AddScoped<GetProductionSummaryHandler>();
+        services.AddScoped<GetRoutingsHandler>();
         return services;
     }
 }

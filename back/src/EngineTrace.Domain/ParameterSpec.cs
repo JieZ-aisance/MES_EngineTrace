@@ -14,6 +14,10 @@ public sealed record ParameterSpec
     // 参数名称：完工时靠它和设备上报的值对上，同一道工序内不能重复（由 RoutingOperation 检查）
     public string Name { get; }
 
+    // 在工序里的顺序（1、2、3…），由 RoutingOperation 按传入顺序编号
+    // 设备看到的参数清单、履历里参数的排列都按它；数据库读回来的顺序不可靠，所以要存下来
+    public int Position { get; internal init; }
+
     public ParameterType Type { get; }
 
     // 数值参数必须有单位；文本参数（缸孔等级）没有单位，为 null

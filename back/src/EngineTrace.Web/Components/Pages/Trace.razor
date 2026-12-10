@@ -1,0 +1,183 @@
+@page "/trace"
+@page "/trace/{Sn}"
+@inject MesApiClient Mes
+@inject NavigationManager Nav
+
+<PageTitle>履历查询 · EngineTrace</PageTitle>
+
+<h1 class="h3 mb-3">SN 履历查询</h1>
+
+<form class="d-flex gap-2 mb-4" style="max-width:28rem" @onsubmit="Search" @onsubmit:preventDefault>
+    <input class="form-control" @bind="input" placeholder="输入或扫描缸体 SN" autofocus />
+    <button class="btn btn-primary" type="submit">查询</button>
+</form>
+
+@if (Sn is null)
+{
+    <p class="text-muted">按 SN 查看一块缸体从 OP10 到 OP180 每道工序的设备、人员、时间、参数和结果。</p>
+}
+else if (loading)
+{
+    <p class="text-muted">查询中…</p>
+}
+else if (error is not null)
+{
+    <div class="alert alert-danger">无法读取 MES 数据：@error</div>
+}
+else if (trace is null)
+{
+    <div class="alert alert-warning">没有找到缸体 @Sn。</div>
+}
+else
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex align-items-center gap-3 mb-2">
+                <h2 class="h4 mb-0">@trace.SerialNumber</h2>
+                <span class="badge fs-6 @Display.StatusBadge(trace.Status)">@Display.StatusText(trace.Status)</span>
+            </div>
+            <dl class="row mb-0 small">
+                <dt class="col-sm-2">工单</dt><dd class="col-sm-4">@trace.WorkOrderNumber（@trace.ProductModel）</dd>
+                <dt class="col-sm-2">工艺路线</dt><dd class="col-sm-4">@trace.RoutingCode</dd>
+                <dt class="col-sm-2">毛坯批次</dt><dd class="col-sm-4">@trace.CastingBatchNumber</dd>
+                <dt class="col-sm-2">料架号</dt><dd class="col-sm-4">@(trace.RackNumber ?? "—")</dd>
+                @if (trace.ScrappedBy is not null)
+                {
+                    <dt class="col-sm-2 text-danger">报废判定</dt>
+                    <dd class="col-sm-10 text-danger">@trace.ScrappedBy，@Display.Time(trace.ScrappedAt)</dd>
+                }
+            </dl>
+        </div>
+    </div>
+
+    <h3 class="h6 text-muted">工序履历（@trace.Operations.Count 道）</h3>
+    @if (trace.Operations.Count == 0)
+    {
+        <p class="text-muted">还没有开工过任何工序。</p>
+    }
+    else
+    {
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr><th>工序</th><th>名称</th><th>记录方式</th><th>设备</th><th>人员</th><th>开工</th><th>完工</th><th>结果</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var op in trace.Operations)
+                {
+                    <tr class="@(op.Result == "NG" ? "table-danger" : "")">
+                        <td class="fw-semibold">@op.OperationCode</td>
+                        <td>@op.OperationName</td>
+                        <td class="small">@Display.RecordingModeText(op.RecordingMode)</td>
+                        <td class="small" title="@op.Equipment.Name">@op.Equipment.Code</td>
+                        <td class="small">@op.Employee</td>
+                        <td class="small text-muted">@Display.Time(op.StartedAt)</td>
+                        <td class="small text-muted">@(op.EndedAt is null ? "进行中" : Display.Time(op.EndedAt))</td>
+                        <td>
+                            @if (op.Result is not null)
+                            {
+                                <span class="badge @Display.ResultBadge(op.Result)">@op.Result</span>
+                            }
+                        </td>
+                    </tr>
+                    @if (op.Parameters.Count > 0)
+                    {
+                        <tr class="@(op.Result == "NG" ? "table-danger" : "")">
+                            <td></td>
+                            <td colspan="7" class="pt-0">
+                                <table class="table table-sm table-borderless mb-1 small param-table">
+                                    <tbody>
+                                        @foreach (var p in op.Parameters)
+                                        {
+                                            <tr>
+                                                <td style="width:30%">@p.Name</td>
+                                                <td style="width:20%" class="fw-semibold">
+                                                    @(p.TextValue ?? Display.Number(p.Value)) @p.Unit
+                                                </td>
+                                                <td style="width:30%" class="text-muted">@Display.Limits(p.LowerLimit, p.UpperLimit)</td>
+                                                <td>
+                                                    @if (p.Result is not null)
+                                                    {
+                                                        <span class="badge @Display.ResultBadge(p.Result)">@p.Result</span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    }
+
+    @* 刀具管理插件：没装插件时 toolUsages 为 null，不显示 *@
+    @if (toolUsages is not null)
+    {
+        <h3 class="h6 text-muted mt-4">用过的刀具（刀具管理插件）</h3>
+        @if (toolUsages.Count == 0)
+        {
+            <p class="text-muted small">没有用刀记录。</p>
+        }
+        else
+        {
+            <table class="table table-sm small" style="max-width:40rem">
+                <thead><tr><th>工序</th><th>设备</th><th>刀号</th><th>时间</th></tr></thead>
+                <tbody>
+                    @foreach (var u in toolUsages)
+                    {
+                        <tr>
+                            <td>@u.OperationCode</td>
+                            <td>@u.EquipmentCode</td>
+                            <td><a href="tools/@Uri.EscapeDataString(u.ToolCode)">@u.ToolCode</a></td>
+                            <td class="text-muted">@Display.Time(u.UsedAt)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+}
+
+@code {
+    [Parameter] public string? Sn { get; set; }
+
+    private string input = "";
+    private EngineBlockTrace? trace;
+    private IReadOnlyList<ToolUsage>? toolUsages;
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        input = Sn ?? "";
+        trace = null;
+        toolUsages = null;
+        error = null;
+        if (Sn is null)
+            return;
+
+        loading = true;
+        try
+        {
+            trace = await Mes.GetTraceAsync(Sn);
+            if (trace is not null)
+                toolUsages = await Mes.GetToolUsagesBySerialNumberAsync(trace.SerialNumber);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Search()
+    {
+        if (!string.IsNullOrWhiteSpace(input))
+            Nav.NavigateTo($"trace/{Uri.EscapeDataString(input.Trim())}");
+    }
+}

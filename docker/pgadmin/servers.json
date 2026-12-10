@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "EngineTrace (docker)",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "engintrace",
+      "Username": "engintrace",
+      "SSLMode": "prefer"
+    }
+  }
+}

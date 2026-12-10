@@ -85,9 +85,11 @@ public static class DevDataSeeder
     });
 
     // 顺序号和工序编号用同一个数字：OP60 的顺序号就是 60
+    // 程序号：自动设备按"型号_工序_版本"命名，开工时下发给设备；OP170 是人工检验台，没有程序
     private static RoutingOperation Op(
         int number, string name, RecordingMode mode, IEnumerable<ParameterSpec>? parameters = null) =>
-        new(number, $"OP{number}", name, mode, parameters);
+        new(number, $"OP{number}", name, mode, parameters,
+            programNumber: mode == RecordingMode.ManualJudgment ? null : $"HR10_OP{number}_V1");
 
     // 每道工序一台主设备，类型见 docs/DomainAnalysis.md 的 EquipmentType 表
     // 编号规则：类型缩写-工序号，如 LT-60 = OP60 的试漏机

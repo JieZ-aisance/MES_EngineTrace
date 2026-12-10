@@ -1,0 +1,267 @@
+@page "/routings"
+@page "/routings/{Code}"
+@using System.Text.RegularExpressions
+@inject MesApiClient Mes
+@inject NavigationManager Nav
+
+<PageTitle>工艺路线 · EngineTrace</PageTitle>
+
+<h1 class="h3 mb-1">工艺路线</h1>
+<p class="text-muted small mb-3">
+    拖动工序行调整顺序，再另存为新版本。已发布的路线不会被修改（规则 R17）：已有工单的缸体继续按原路线生产，新工单导入时选新版本。
+</p>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">无法读取 MES 数据：@error</div>
+}
+else if (routings is null)
+{
+    <p class="text-muted">加载中…</p>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-lg-3">
+            <div class="list-group">
+                @foreach (var r in routings)
+                {
+                    <a href="routings/@Uri.EscapeDataString(r.Code)"
+                       class="list-group-item list-group-item-action @(r.Code == routing?.Code ? "active" : "")">
+                        <div class="fw-semibold">@r.Code</div>
+                        <small class="@(r.Code == routing?.Code ? "" : "text-muted")">@r.OperationCount 道工序 · @r.WorkOrderCount 张工单</small>
+                    </a>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-9">
+            @if (Code is null)
+            {
+                <p class="text-muted">从左边选一条工艺路线。</p>
+            }
+            else if (routing is null)
+            {
+                <div class="alert alert-warning">工艺路线 @Code 不存在。</div>
+            }
+            else
+            {
+                <div class="d-flex align-items-baseline gap-3 mb-2">
+                    <h2 class="h5 mb-0">@routing.Code</h2>
+                    <span class="text-muted">@routing.Name</span>
+                    @if (IsChanged)
+                    {
+                        <span class="badge bg-warning text-dark">顺序已调整，未保存</span>
+                    }
+                </div>
+
+                <table class="table table-sm align-middle routing-table">
+                    <thead>
+                        <tr>
+                            <th style="width:2rem"></th>
+                            <th style="width:4.5rem">新顺序</th>
+                            <th>工序</th>
+                            <th>名称</th>
+                            <th>记录方式</th>
+                            <th>程序号</th>
+                            <th class="text-end">参数</th>
+                            <th style="width:5rem"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < order.Count; i++)
+                        {
+                            var index = i;
+                            var op = order[index];
+                            var locked = IsLocked(index);
+                            var moved = op.Sequence != (index + 1) * 10;
+                            <tr data-drag-row
+                                draggable="@(locked ? "false" : "true")"
+                                class="@RowClass(index, locked, moved)"
+                                @ondragstart="() => dragging = index"
+                                @ondragenter="() => OnDragEnter(index)"
+                                @ondragover:preventDefault
+                                @ondrop="() => Drop(index)"
+                                @ondragend="() => { dragging = null; dropTarget = null; }">
+                                <td class="text-muted drag-handle" title="@(locked ? "首末工序不能移动" : "拖动调整顺序")">
+                                    @(locked ? "🔒" : "⠿")
+                                </td>
+                                <td>
+                                    @((index + 1) * 10)
+                                    @if (moved)
+                                    {
+                                        <small class="text-muted d-block" style="font-size:.7rem">原 @op.Sequence</small>
+                                    }
+                                </td>
+                                <td class="fw-semibold">@op.OperationCode</td>
+                                <td>@op.Name</td>
+                                <td class="small">@Display.RecordingModeText(op.RecordingMode)</td>
+                                <td class="small text-muted">@(op.ProgramNumber ?? "—")</td>
+                                <td class="text-end small" title="@string.Join("、", op.Parameters.Select(p => p.Name))">@op.Parameters.Count</td>
+                                <td class="text-end text-nowrap">
+                                    @* 键盘 / 触屏用：上移、下移，效果和拖动一样 *@
+                                    <button class="btn btn-sm btn-link p-0 px-1" disabled="@(!CanMove(index, -1))"
+                                            @onclick="() => Move(index, index - 1)" title="上移" aria-label="上移 @op.OperationCode">↑</button>
+                                    <button class="btn btn-sm btn-link p-0 px-1" disabled="@(!CanMove(index, 1))"
+                                            @onclick="() => Move(index, index + 1)" title="下移" aria-label="下移 @op.OperationCode">↓</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div class="card">
+                    <div class="card-body">
+                        <h3 class="h6">另存为新版本</h3>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-4">
+                                <label class="form-label small">新路线编号</label>
+                                <input class="form-control form-control-sm" @bind="newCode" />
+                            </div>
+                            <div class="col-sm-5">
+                                <label class="form-label small">名称（不填沿用原名称）</label>
+                                <input class="form-control form-control-sm" @bind="newName" placeholder="@routing.Name" />
+                            </div>
+                            <div class="col-sm-3 d-flex gap-2">
+                                <button class="btn btn-sm btn-primary" disabled="@(busy || !IsChanged)" @onclick="SaveAsync">保存新版本</button>
+                                <button class="btn btn-sm btn-outline-secondary" disabled="@(!IsChanged)" @onclick="Reset">还原</button>
+                            </div>
+                        </div>
+                        @if (message is not null)
+                        {
+                            <div class="alert @(messageOk ? "alert-success" : "alert-danger") py-1 px-2 mt-2 mb-0 small">@message</div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Code { get; set; }
+
+    private IReadOnlyList<RoutingSummary>? routings;
+    private RoutingDetail? routing;
+    private List<RoutingOperationInfo> order = [];   // 页面上的当前顺序（拖动改的是它，保存前不影响 MES）
+    private string? error;
+
+    private int? dragging;     // 正在拖的行
+    private int? dropTarget;   // 拖到了哪一行上面（高亮）
+
+    private string newCode = "";
+    private string? newName;
+    private bool busy;
+    private string? message;
+    private bool messageOk;
+
+    private bool IsChanged => routing is not null &&
+        !order.Select(o => o.OperationCode).SequenceEqual(routing.Operations.Select(o => o.OperationCode));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            error = null;
+            routings = await Mes.GetRoutingsAsync();
+
+            // 没选路线时默认打开第一条
+            if (Code is null && routings.Count > 0)
+            {
+                Nav.NavigateTo($"routings/{Uri.EscapeDataString(routings[0].Code)}", replace: true);
+                return;
+            }
+
+            routing = Code is null ? null : await Mes.GetRoutingAsync(Code);
+            Reset();
+            message = null;
+            newName = null;
+            newCode = routing is null ? "" : SuggestCode(routing.Code);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    // 首末工序锁定：OP10 生成 SN、打码，OP180 放行前最后检查（MES 也会拒绝移动它们）
+    private bool IsLocked(int index) => index == 0 || index == order.Count - 1;
+
+    private bool CanMove(int index, int step)
+    {
+        var target = index + step;
+        return !IsLocked(index) && target > 0 && target < order.Count - 1;
+    }
+
+    private void OnDragEnter(int index)
+    {
+        if (dragging is not null)
+            dropTarget = index;
+    }
+
+    private void Drop(int index)
+    {
+        if (dragging is { } from)
+            Move(from, index);
+        dragging = null;
+        dropTarget = null;
+    }
+
+    // 把 from 行移到 to 的位置；首末行不能动，也不能把别的行放到首末位置
+    private void Move(int from, int to)
+    {
+        if (from == to || IsLocked(from))
+            return;
+        to = Math.Clamp(to, 1, order.Count - 2);
+
+        var op = order[from];
+        order.RemoveAt(from);
+        order.Insert(to, op);
+        message = null;
+    }
+
+    private void Reset()
+    {
+        order = routing?.Operations.ToList() ?? [];
+        dragging = null;
+        dropTarget = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        var result = await Mes.CreateRoutingVersionAsync(
+            routing!.Code, newCode, newName, order.Select(o => o.OperationCode).ToList());
+        busy = false;
+
+        if (!result.Success)
+        {
+            messageOk = false;
+            message = result.Error;
+            return;
+        }
+
+        // 跳到新版本，显示它的顺序（顺序号已重新编为 10、20…）
+        Nav.NavigateTo($"routings/{Uri.EscapeDataString(newCode.Trim())}");
+    }
+
+    // 建议的新编号：EB-HR10-V1 → EB-HR10-V2（已存在就继续往后加）
+    private string SuggestCode(string code)
+    {
+        var match = Regex.Match(code, @"^(.*-V)(\d+)$");
+        if (!match.Success)
+            return code + "-V2";
+
+        var existing = routings?.Select(r => r.Code).ToHashSet() ?? [];
+        var n = int.Parse(match.Groups[2].Value) + 1;
+        while (existing.Contains($"{match.Groups[1].Value}{n}"))
+            n++;
+        return $"{match.Groups[1].Value}{n}";
+    }
+
+    private string RowClass(int index, bool locked, bool moved) => string.Join(" ",
+        locked ? "row-locked" : "row-draggable",
+        dragging == index ? "row-dragging" : "",
+        dropTarget == index && dragging != index ? "row-drop-target" : "",
+        moved ? "row-moved" : "");
+}

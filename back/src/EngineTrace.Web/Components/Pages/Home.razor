@@ -1,0 +1,139 @@
+﻿@page "/"
+@inject MesApiClient Mes
+
+<PageTitle>生产概览 · EngineTrace</PageTitle>
+
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <h1 class="h3 mb-0">生产概览</h1>
+    <div class="btn-group" role="group" aria-label="统计区间">
+        @foreach (var (key, label) in Periods)
+        {
+            <button type="button" class="btn btn-sm @(period == key ? "btn-primary" : "btn-outline-primary")"
+                    @onclick="() => SelectPeriod(key)">@label</button>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" @onclick="LoadAsync" title="刷新">刷新</button>
+    </div>
+</div>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">无法读取 MES 数据：@error</div>
+}
+else if (summary is null)
+{
+    <p class="text-muted">加载中…</p>
+}
+else
+{
+    <h2 class="h6 text-muted">当前在制（全部缸体）</h2>
+    <div class="row g-3 mb-4">
+        <StatCard Label="缸体总数" Value="@summary.Current.Total.ToString()" />
+        <StatCard Label="生产中" Value="@summary.Current.InProduction.ToString()" Css="text-primary" />
+        <StatCard Label="挂起待处置" Value="@summary.Current.OnHold.ToString()" Css="text-warning" Href="engine-blocks?status=OnHold" />
+        <StatCard Label="报废" Value="@summary.Current.Scrapped.ToString()" Css="text-danger" />
+        <StatCard Label="可交付装配" Value="@summary.Current.ReadyForAssembly.ToString()" Css="text-success" />
+    </div>
+
+    <h2 class="h6 text-muted">@PeriodLabel 产出</h2>
+    <div class="row g-3 mb-4">
+        <StatCard Label="投入" Value="@summary.Period.Started.ToString()" />
+        <StatCard Label="完工下线" Value="@summary.Period.Completed.ToString()" Css="text-success" />
+        <StatCard Label="报废" Value="@summary.Period.Scrapped.ToString()" Css="text-danger" />
+        <StatCard Label="合格率" Value="@Display.Percent(summary.Period.YieldRate)" Hint="完工 / (完工 + 报废)" />
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <h2 class="h6 text-muted">各工序完工数与 NG 率</h2>
+            @if (summary.Operations.Count == 0)
+            {
+                <p class="text-muted">这个区间内没有完工的工序。</p>
+            }
+            else
+            {
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>工序</th><th class="text-end">完工</th><th class="text-end">NG</th><th style="width:40%">NG 率</th></tr></thead>
+                    <tbody>
+                        @foreach (var op in summary.Operations)
+                        {
+                            <tr>
+                                <td>@op.OperationCode</td>
+                                <td class="text-end">@op.Completed</td>
+                                <td class="text-end @(op.Ng > 0 ? "text-danger fw-semibold" : "")">@op.Ng</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:6px">
+                                            <div class="progress-bar bg-danger" style="width:@BarWidth(op.NgRate)"></div>
+                                        </div>
+                                        <small class="text-muted" style="min-width:3.5rem">@Display.Percent(op.NgRate)</small>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+        <div class="col-lg-5">
+            <h2 class="h6 text-muted">最常超差的检验项</h2>
+            @if (summary.TopNgParameters.Count == 0)
+            {
+                <p class="text-muted">没有 NG 的检验项。</p>
+            }
+            else
+            {
+                <table class="table table-sm">
+                    <thead><tr><th>工序</th><th>检验项</th><th class="text-end">NG 次数</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in summary.TopNgParameters)
+                        {
+                            <tr><td>@p.OperationCode</td><td>@p.ParameterName</td><td class="text-end text-danger">@p.NgCount</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (string Key, string Label)[] Periods = [("today", "今天"), ("7d", "近 7 天"), ("all", "全部")];
+
+    private string period = "all";
+    private ProductionSummary? summary;
+    private string? error;
+
+    private string PeriodLabel => Periods.First(p => p.Key == period).Label;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SelectPeriod(string key)
+    {
+        period = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var today = new DateTimeOffset(DateTime.Today);
+        var (from, to) = period switch
+        {
+            "today" => (today, today.AddDays(1)),
+            "7d" => (today.AddDays(-6), today.AddDays(1)),
+            _ => ((DateTimeOffset?)null, (DateTimeOffset?)null),
+        };
+
+        try
+        {
+            error = null;
+            summary = await Mes.GetProductionSummaryAsync(from, to);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private static string BarWidth(decimal? rate) =>
+        $"{Math.Min(100m, (rate ?? 0m) * 100m).ToString(System.Globalization.CultureInfo.InvariantCulture)}%";
+}

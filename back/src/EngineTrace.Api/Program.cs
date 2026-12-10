@@ -1,5 +1,6 @@
 using EngineTrace.Api;
 using EngineTrace.Api.Endpoints;
+using EngineTrace.Api.Plugins;
 using EngineTrace.Application;
 using EngineTrace.Persistence;
 using EngineTrace.Persistence.Seed;
@@ -16,6 +17,9 @@ builder.Services.AddPersistence(
     ?? throw new InvalidOperationException("缺少连接字符串 ConnectionStrings:EngineTrace"));
 
 builder.Services.AddApplication();
+
+// Phase 2：从插件目录加载插件（如刀具管理），注册它们的服务和开工 / 完工钩子；没有插件目录时什么都不做
+var plugins = builder.AddPlugins();
 
 // JSON 里的枚举用名字（"LeakRate"、"OK"、"OnHold"），不用数字：设备和人都看得懂，和数据库的存法一致
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -42,9 +46,15 @@ if (app.Environment.IsDevelopment())
     await DevDataSeeder.SeedAsync(db);
 }
 
+// 插件初始化（建自己的表、写演示数据），在 MES 自己的表建好之后
+await app.InitializePluginsAsync(plugins);
+
 app.UseHttpsRedirection();
 
 app.MapEngineBlockEndpoints();
 app.MapWorkOrderEndpoints();
+app.MapReportEndpoints();
+app.MapRoutingEndpoints();
+app.MapPlugins(plugins);
 
 app.Run();

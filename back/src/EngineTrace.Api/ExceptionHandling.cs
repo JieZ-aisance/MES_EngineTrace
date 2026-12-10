@@ -1,5 +1,6 @@
 using EngineTrace.Application.Common;
 using EngineTrace.Domain;
+using EngineTrace.Plugins.Abstractions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -29,6 +30,9 @@ public sealed class ExceptionHandling(IProblemDetailsService problemDetails) : I
 
             // 请求格式没问题，但业务规则不允许：超出计划数量、挂起件开工、跳序等
             DomainException => (StatusCodes.Status422UnprocessableEntity, "业务规则不允许"),
+
+            // 插件不允许：如刀具寿命已到，不许开工
+            PluginRejectionException ex => (StatusCodes.Status422UnprocessableEntity, $"插件 {ex.PluginName} 不允许"),
 
             // 其他都是程序 bug，交给框架默认处理（500，不把内部细节返回给调用方）
             _ => (0, "")

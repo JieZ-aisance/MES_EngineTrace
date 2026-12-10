@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- 刀具管理插件（Phase 2 示例插件）
+         主程序不引用这个项目：编译后复制到 back/plugins/ToolManagement/，主程序启动时扫描加载 -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <!-- 把依赖（.deps.json）一起输出，主程序用它解析插件自己的依赖 -->
+        <EnableDynamicLoading>true</EnableDynamicLoading>
+        <PluginOutputDir>$(MSBuildThisFileDirectory)..\..\plugins\ToolManagement\</PluginOutputDir>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- 主程序已经有的程序集：编译时引用，但不复制到插件目录，运行时用主程序那一份 -->
+        <ProjectReference Include="..\EngineTrace.Plugins.Abstractions\EngineTrace.Plugins.Abstractions.csproj">
+            <Private>false</Private>
+            <ExcludeAssets>runtime</ExcludeAssets>
+        </ProjectReference>
+        <PackageReference Include="Npgsql" Version="10.0.4">
+            <ExcludeAssets>runtime</ExcludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <!-- 每次编译后把插件复制到插件目录，主程序（开发环境）从那里加载 -->
+    <Target Name="CopyToPluginsDirectory" AfterTargets="Build">
+        <ItemGroup>
+            <PluginFiles Include="$(OutDir)**\*" />
+        </ItemGroup>
+        <Copy SourceFiles="@(PluginFiles)" DestinationFolder="$(PluginOutputDir)%(RecursiveDir)" SkipUnchangedFiles="true" />
+    </Target>
+
+</Project>

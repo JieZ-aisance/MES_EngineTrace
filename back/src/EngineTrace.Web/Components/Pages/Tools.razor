@@ -1,0 +1,209 @@
+@page "/tools"
+@page "/tools/{ToolCode}"
+@inject MesApiClient Mes
+@inject NavigationManager Nav
+
+<PageTitle>刀具 · EngineTrace</PageTitle>
+
+<h1 class="h3 mb-1">刀具</h1>
+<p class="text-muted small">Phase 2 插件「刀具管理」：刀具到寿命时 MES 拒绝该设备开工，换刀后才能继续。</p>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">无法读取刀具数据：@error</div>
+}
+else if (notInstalled)
+{
+    <div class="alert alert-secondary">未安装刀具管理插件。编译解决方案后重启 API，插件会从 back/plugins/ 加载。</div>
+}
+else if (tools is null)
+{
+    <p class="text-muted">加载中…</p>
+}
+else
+{
+    <div class="d-flex gap-2 align-items-center mb-2">
+        <span class="small text-muted">换刀人工号：</span>
+        <input class="form-control form-control-sm" style="width:8rem" @bind="employee" placeholder="E1001" />
+        <button class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync">刷新</button>
+    </div>
+
+    @if (message is not null)
+    {
+        <div class="alert @(messageOk ? "alert-success" : "alert-danger") py-1 px-2 small">@message</div>
+    }
+
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>刀号</th><th>设备</th><th>描述</th>
+                <th class="text-end">已用 / 寿命</th><th style="width:22%">寿命</th><th>装刀时间</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var t in tools)
+            {
+                <tr class="@(t.ToolCode == ToolCode ? "table-active" : "")">
+                    <td><a href="tools/@Uri.EscapeDataString(t.ToolCode)">@t.ToolCode</a></td>
+                    <td>@t.EquipmentCode</td>
+                    <td>@t.Description</td>
+                    <td class="text-end">@t.UsedCount / @t.LifeLimit</td>
+                    <td>
+                        <div class="progress" style="height:8px" title="剩余 @t.Remaining 次">
+                            <div class="progress-bar @LifeBar(t)" style="width:@LifeWidth(t)"></div>
+                        </div>
+                        @if (t.WornOut)
+                        {
+                            <small class="text-danger fw-semibold">寿命已到，设备 @t.EquipmentCode 不能开工</small>
+                        }
+                    </td>
+                    <td class="small text-muted">@Display.Time(t.InstalledAt)</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm @(t.WornOut ? "btn-primary" : "btn-outline-primary")" disabled="@busy"
+                                @onclick="() => ChangeAsync(t.ToolCode)">换刀</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (ToolCode is not null)
+    {
+        <div class="row g-4 mt-1">
+            <div class="col-lg-7">
+                <h2 class="h6 text-muted">@ToolCode 加工过的缸体（最近的在前）</h2>
+                @if (usages is null || usages.Count == 0)
+                {
+                    <p class="text-muted small">还没有加工记录。</p>
+                }
+                else
+                {
+                    <p class="small text-muted mb-1">刀具崩刃或尺寸异常时，这些缸体需要复检。共 @usages.Count 块。</p>
+                    <table class="table table-sm small">
+                        <thead><tr><th>SN</th><th>工序</th><th>时间</th></tr></thead>
+                        <tbody>
+                            @foreach (var u in usages.Take(50))
+                            {
+                                <tr>
+                                    <td><a href="trace/@Uri.EscapeDataString(u.SerialNumber)">@u.SerialNumber</a></td>
+                                    <td>@u.OperationCode</td>
+                                    <td class="text-muted">@Display.Time(u.UsedAt)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+            <div class="col-lg-5">
+                <h2 class="h6 text-muted">@ToolCode 换刀记录</h2>
+                @if (changes is null || changes.Count == 0)
+                {
+                    <p class="text-muted small">还没有换过刀。</p>
+                }
+                else
+                {
+                    <table class="table table-sm small">
+                        <thead><tr><th>时间</th><th>换刀人</th><th class="text-end">换刀前已用</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in changes)
+                            {
+                                <tr><td>@Display.Time(c.ChangedAt)</td><td>@c.EmployeeNumber</td><td class="text-end">@c.UsedCountBefore</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="card mt-4" style="max-width:40rem">
+        <div class="card-body">
+            <h2 class="h6">装新刀</h2>
+            <div class="row g-2">
+                <div class="col-sm-3"><label class="form-label small">刀号</label><input class="form-control form-control-sm" @bind="newTool.Code" placeholder="T30-01" /></div>
+                <div class="col-sm-3"><label class="form-label small">设备</label><input class="form-control form-control-sm" @bind="newTool.Equipment" placeholder="MC-30" /></div>
+                <div class="col-sm-4"><label class="form-label small">描述</label><input class="form-control form-control-sm" @bind="newTool.Description" /></div>
+                <div class="col-sm-2"><label class="form-label small">寿命</label><input type="number" class="form-control form-control-sm" @bind="newTool.Life" /></div>
+                <div class="col-12"><button class="btn btn-sm btn-primary" disabled="@busy" @onclick="AddAsync">添加</button></div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string? ToolCode { get; set; }
+
+    private IReadOnlyList<ToolInfo>? tools;
+    private IReadOnlyList<ToolUsage>? usages;
+    private IReadOnlyList<ToolChange>? changes;
+    private bool notInstalled;
+    private string? error;
+
+    private string employee = "E1001";
+    private bool busy;
+    private string? message;
+    private bool messageOk;
+    private readonly NewTool newTool = new();
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            error = null;
+            tools = await Mes.GetToolsAsync();
+            notInstalled = tools is null;
+            if (notInstalled || ToolCode is null)
+                return;
+
+            usages = await Mes.GetToolUsagesByToolAsync(ToolCode);
+            changes = await Mes.GetToolChangesAsync(ToolCode);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task ChangeAsync(string toolCode)
+    {
+        busy = true;
+        var result = await Mes.ChangeToolAsync(toolCode, employee);
+        busy = false;
+
+        messageOk = result.Success;
+        message = result.Success ? $"{toolCode} 已换刀，使用次数清零" : $"{toolCode}：{result.Error}";
+        await LoadAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        busy = true;
+        var result = await Mes.AddToolAsync(newTool.Code, newTool.Equipment, newTool.Description, newTool.Life);
+        busy = false;
+
+        messageOk = result.Success;
+        message = result.Success ? $"已添加刀具 {newTool.Code.Trim()}" : result.Error;
+        if (result.Success)
+        {
+            newTool.Code = "";
+            await LoadAsync();
+        }
+    }
+
+    // 剩余不到 20% 变黄，到寿命变红
+    private static string LifeBar(ToolInfo t) =>
+        t.WornOut ? "bg-danger" : t.Remaining * 5 < t.LifeLimit ? "bg-warning" : "bg-primary";
+
+    private static string LifeWidth(ToolInfo t) =>
+        $"{Math.Min(100, t.UsedCount * 100 / Math.Max(1, t.LifeLimit))}%";
+
+    private sealed class NewTool
+    {
+        public string Code { get; set; } = "";
+        public string Equipment { get; set; } = "";
+        public string Description { get; set; } = "";
+        public int Life { get; set; } = 300;
+    }
+}

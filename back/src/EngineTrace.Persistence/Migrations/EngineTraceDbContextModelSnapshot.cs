@@ -450,6 +450,11 @@ namespace EngineTrace.Persistence.Migrations
                                 .HasColumnType("character varying(20)")
                                 .HasColumnName("operation_code");
 
+                            b1.Property<string>("ProgramNumber")
+                                .HasMaxLength(30)
+                                .HasColumnType("character varying(30)")
+                                .HasColumnName("program_number");
+
                             b1.Property<string>("RecordingMode")
                                 .IsRequired()
                                 .HasMaxLength(30)
@@ -488,6 +493,10 @@ namespace EngineTrace.Persistence.Migrations
                                         .HasPrecision(18, 6)
                                         .HasColumnType("numeric(18,6)")
                                         .HasColumnName("lower_limit");
+
+                                    b2.Property<int>("Position")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("position");
 
                                     b2.Property<string>("Type")
                                         .IsRequired()

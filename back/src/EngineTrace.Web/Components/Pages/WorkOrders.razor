@@ -1,0 +1,140 @@
+@page "/work-orders"
+@inject MesApiClient Mes
+
+<PageTitle>工单 · EngineTrace</PageTitle>
+
+<h1 class="h3 mb-3">工单</h1>
+<p class="text-muted">工单由 ERP 下达（这里模拟导入）；进度就是 MES 回报给 ERP 的完工数量和报废数量。</p>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">无法读取 MES 数据：@error</div>
+}
+else if (orders is null)
+{
+    <p class="text-muted">加载中…</p>
+}
+else if (orders.Count == 0)
+{
+    <p class="text-muted">还没有工单。</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>工单号</th><th>型号</th><th>路线</th>
+                <th class="text-end">计划</th><th class="text-end">已生成 SN</th>
+                <th class="text-end">生产中</th><th class="text-end">挂起</th><th class="text-end">报废</th><th class="text-end">完工</th>
+                <th style="width:18%">完成进度</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var o in orders)
+            {
+                <tr>
+                    <td><a href="engine-blocks?workOrderNumber=@Uri.EscapeDataString(o.OrderNumber)">@o.OrderNumber</a></td>
+                    <td>@o.ProductModel</td>
+                    <td>@o.RoutingCode</td>
+                    <td class="text-end">@o.PlannedQuantity</td>
+                    <td class="text-end">@o.ReleasedQuantity</td>
+                    <td class="text-end">@o.InProduction</td>
+                    <td class="text-end @(o.OnHold > 0 ? "text-warning fw-semibold" : "")">@o.OnHold</td>
+                    <td class="text-end @(o.Scrapped > 0 ? "text-danger" : "")">@o.Scrapped</td>
+                    <td class="text-end text-success">@o.Completed</td>
+                    <td>
+                        <div class="progress" style="height:8px" title="完工 @o.Completed / 计划 @o.PlannedQuantity">
+                            <div class="progress-bar bg-success" style="width:@Width(o.Completed, o.PlannedQuantity)"></div>
+                            <div class="progress-bar bg-danger" style="width:@Width(o.Scrapped, o.PlannedQuantity)"></div>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<div class="card mt-4" style="max-width:40rem">
+    <div class="card-body">
+        <h2 class="h6">导入工单（模拟 ERP 下达）</h2>
+        <EditForm Model="form" OnValidSubmit="ImportAsync" FormName="import-work-order">
+            <div class="row g-2">
+                <div class="col-sm-6">
+                    <label class="form-label small">工单号</label>
+                    <InputText class="form-control form-control-sm" @bind-Value="form.OrderNumber" placeholder="WO-20261211-001" />
+                </div>
+                <div class="col-sm-3">
+                    <label class="form-label small">型号</label>
+                    <InputText class="form-control form-control-sm" @bind-Value="form.ProductModel" />
+                </div>
+                <div class="col-sm-3">
+                    <label class="form-label small">计划数量</label>
+                    <InputNumber class="form-control form-control-sm" @bind-Value="form.PlannedQuantity" />
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label small">工艺路线编号</label>
+                    <InputText class="form-control form-control-sm" @bind-Value="form.RoutingCode" />
+                </div>
+                <div class="col-sm-6 d-flex align-items-end">
+                    <button type="submit" class="btn btn-sm btn-primary" disabled="@busy">导入</button>
+                </div>
+            </div>
+        </EditForm>
+        @if (message is not null)
+        {
+            <div class="alert @(messageOk ? "alert-success" : "alert-danger") py-1 px-2 mt-2 mb-0 small">@message</div>
+        }
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<WorkOrderProgress>? orders;
+    private string? error;
+
+    private readonly ImportForm form = new();
+    private bool busy;
+    private string? message;
+    private bool messageOk;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            error = null;
+            orders = await Mes.GetWorkOrdersAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    // 校验（工单号重复、路线不存在、数量 ≤ 0）都交给 MES，这里只显示 MES 返回的原因
+    private async Task ImportAsync()
+    {
+        busy = true;
+        var result = await Mes.ImportWorkOrderAsync(form.OrderNumber, form.ProductModel, form.PlannedQuantity, form.RoutingCode);
+        busy = false;
+
+        messageOk = result.Success;
+        message = result.Success ? $"工单 {form.OrderNumber.Trim()} 已导入" : result.Error;
+        if (result.Success)
+        {
+            form.OrderNumber = "";
+            await LoadAsync();
+        }
+    }
+
+    private static string Width(int part, int total) =>
+        total <= 0 ? "0%" : $"{Math.Min(100, part * 100 / total)}%";
+
+    private sealed class ImportForm
+    {
+        public string OrderNumber { get; set; } = "";
+        public string ProductModel { get; set; } = "HR10";
+        public int PlannedQuantity { get; set; } = 50;
+        public string RoutingCode { get; set; } = "EB-HR10-V1";
+    }
+}

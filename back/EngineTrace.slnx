@@ -1,13 +1,22 @@
 <Solution>
+    <Folder Name="/plugins/">
+        <Project Path="src/EngineTrace.Plugins.ToolManagement/EngineTrace.Plugins.ToolManagement.csproj" />
+    </Folder>
     <Folder Name="/src/">
         <Project Path="src/EngineTrace.Api/EngineTrace.Api.csproj" />
         <Project Path="src/EngineTrace.Application/EngineTrace.Application.csproj" />
         <Project Path="src/EngineTrace.Domain/EngineTrace.Domain.csproj" />
+        <Project Path="src/EngineTrace.Mcp/EngineTrace.Mcp.csproj" />
         <Project Path="src/EngineTrace.Persistence/EngineTrace.Persistence.csproj" />
+        <Project Path="src/EngineTrace.Plugins.Abstractions/EngineTrace.Plugins.Abstractions.csproj" />
+        <Project Path="src/EngineTrace.Web/EngineTrace.Web.csproj" />
     </Folder>
     <Folder Name="/tests/">
         <Project Path="tests/EngineTrace.Application.Tests/EngineTrace.Application.Tests.csproj" />
         <Project Path="tests/EngineTrace.Domain.Tests/EngineTrace.Domain.Tests.csproj" />
         <Project Path="tests/EngineTrace.Persistence.Tests/EngineTrace.Persistence.Tests.csproj" />
+    </Folder>
+    <Folder Name="/tools/">
+        <Project Path="tools/EngineTrace.Simulator/EngineTrace.Simulator.csproj" />
     </Folder>
 </Solution>
