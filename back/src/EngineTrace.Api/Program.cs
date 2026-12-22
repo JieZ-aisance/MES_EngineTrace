@@ -25,6 +25,15 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ExceptionHandling>();
 
+// CORS：允许哪些来源（协议 + 域名 + 端口）的网页在浏览器里调用本 API
+// 名单来自配置 Cors:AllowedOrigins：开发环境是 Blazor 前端的地址；没配置就是空名单，不允许任何跨域调用
+// 只影响浏览器：设备、.http 文件、ERP 等非浏览器调用方不受 CORS 限制
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddDefaultPolicy(policy => policy
+    .WithOrigins(allowedOrigins)
+    .WithMethods("GET", "POST")      // 本 API 只有这两种方法
+    .WithHeaders("Content-Type")));  // POST 发 JSON 要带 Content-Type: application/json
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
@@ -43,6 +52,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// 要放在映射端点之前：先由 CORS 中间件处理预检请求（OPTIONS）和响应头，再进入各个接口
+app.UseCors();
 
 app.MapEngineBlockEndpoints();
 app.MapWorkOrderEndpoints();
