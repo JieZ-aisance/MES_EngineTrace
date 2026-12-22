@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# 运行时加载的插件 dll：是插件项目的编译产物，不提交（插件源码另行管理）
+back/plugins/
+
 # User-specific files
 *.rsuser
 *.suo
