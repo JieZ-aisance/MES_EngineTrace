@@ -15,7 +15,7 @@ internal sealed class RoutingConfiguration : IEntityTypeConfiguration<Routing>
 
         // RoutingOperation 是值对象，没有自己的 Id：作为 Routing 的"从属类型"存在单独的表里，
         // 主键是 (routing_id, sequence)，随 Routing 一起读写
-        b.OwnsMany(x => x.Operations, o =>
+        b.OwnsMany(x => x.Operations, o =>//什么是OwnedNavigationBuilder？简单来说是构建routingoperation这张表的构建器么？就像是EntityTypeBuilder构建routing这个实体
         {
             o.ToTable("routing_operations");
             o.WithOwner().HasForeignKey("RoutingId");
@@ -31,7 +31,7 @@ internal sealed class RoutingConfiguration : IEntityTypeConfiguration<Routing>
 
             // ParameterSpec 也是值对象，从属于工序：单独一张表，主键 (routing_id, operation_sequence, name)
             // 名称在同一道工序内唯一，和 RoutingOperation 里的检查一致
-            o.OwnsMany(x => x.Parameters, p =>
+            o.OwnsMany(x => x.Parameters, p =>//和值对象routingoperation同理
             {
                 p.ToTable("routing_operation_parameters");
                 p.WithOwner().HasForeignKey("RoutingId", "OperationSequence");
