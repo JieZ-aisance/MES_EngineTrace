@@ -37,10 +37,33 @@ public sealed class EngineTraceApi(HttpClient http)
         using (response)
         {
             if (response.IsSuccessStatusCode)
-                return await response.Content.ReadFromJsonAsync<EngineBlockTrace>(Json, ct)
-                    ?? throw new ApiException("API 返回了空内容");
+                return await ReadTraceAsync(response, ct);
 
             throw await ToApiExceptionAsync(response, ct);
+        }
+    }
+
+    // 成功响应的反序列化也可能失败，要转成 ApiException，否则页面接不住，会进入 Blazor 的错误界面，loading 也不会复位
+    // 最常见的原因：后端 DTO 加了字段类型变化或新的枚举值，前端 Models 里复制的那份没有同步
+    private static async Task<EngineBlockTrace> ReadTraceAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<EngineBlockTrace>(Json, ct)
+                ?? throw new ApiException("API 返回了空内容");
+        }
+        catch (JsonException ex)
+        {
+            // ex.Path 指出哪个字段出错，如 $.operations[0].result，方便对照后端 DTO
+            throw new ApiException($"无法解析 API 返回的数据（{ex.Path}）：前端模型可能和后端 DTO 不一致，请更新前端。");
+        }
+        catch (NotSupportedException)
+        {
+            throw new ApiException("API 返回的不是 JSON（Content-Type 不对），请检查 API 地址配置。");
+        }
+        catch (HttpRequestException)
+        {
+            throw new ApiException("读取 API 响应时连接中断，请重试。");
         }
     }
 
