@@ -21,10 +21,10 @@ public class StartOperationHandler
     // 返回新工序记录的 Id
     public async Task<Guid> HandleAsync(StartOperationCommand command, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.SerialNumber);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.OperationCode);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.EquipmentCode);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.EmployeeNumber);
+        Require.NotEmpty(command.SerialNumber);
+        Require.NotEmpty(command.OperationCode);
+        Require.NotEmpty(command.EquipmentCode);
+        Require.NotEmpty(command.EmployeeNumber);
 
         // 1. 加载：缸体（带全部工序记录）和它走的工艺路线
         var block = await _db.GetEngineBlockAsync(command.SerialNumber, ct);

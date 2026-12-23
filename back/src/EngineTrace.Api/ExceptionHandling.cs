@@ -14,8 +14,9 @@ public sealed class ExceptionHandling(IProblemDetailsService problemDetails) : I
     {
         var (status, title) = exception switch
         {
-            // 调用方传的参数不合法：空 SN、空工单号等（Guard、ThrowIfNullOrWhiteSpace 抛出）
-            ArgumentException => (StatusCodes.Status400BadRequest, "请求参数不合法"),
+            // 调用方传的参数不合法：空 SN、上报格式不对、上报时间晚于服务器时间等
+            // 只映射 ValidationException：ArgumentException 也可能是框架或程序 bug 抛的，那些要走 500
+            ValidationException => (StatusCodes.Status400BadRequest, "请求参数不合法"),
 
             // 引用的对象不存在：工单号、SN 查不到
             NotFoundException => (StatusCodes.Status404NotFound, "找不到对象"),

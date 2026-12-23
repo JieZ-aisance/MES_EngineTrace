@@ -17,14 +17,14 @@ public class ReleaseEngineBlockHandler
 
     public async Task HandleAsync(ReleaseEngineBlockCommand command, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.SerialNumber);
+        Require.NotEmpty(command.SerialNumber);
 
         // 1. 加载：缸体（带全部工序记录）和它走的工艺路线。放行要对照路线逐道检查是否合格
         var block = await _db.GetEngineBlockAsync(command.SerialNumber, ct);
         var routing = await _db.GetRoutingAsync(block.RoutingId, ct);
 
         // 2. 业务规则交给领域：有工序未合格完成、状态不是生产中时抛 DomainException（422）
-        //    料架号为空由领域层的 Guard 抛 ArgumentException（400）
+        //    料架号为空由领域层的 Guard 抛 ValidationException（400）
         block.Release(routing, command.RackNumber);
 
         // 3. 保存：状态和料架号

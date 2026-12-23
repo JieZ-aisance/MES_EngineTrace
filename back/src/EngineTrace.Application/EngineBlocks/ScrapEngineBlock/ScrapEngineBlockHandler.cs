@@ -19,8 +19,8 @@ public class ScrapEngineBlockHandler
 
     public async Task HandleAsync(ScrapEngineBlockCommand command, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.SerialNumber);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.EmployeeNumber);
+        Require.NotEmpty(command.SerialNumber);
+        Require.NotEmpty(command.EmployeeNumber);
 
         // 1. 加载：缸体和判定人。工号不存在返回 404
         //    领域方法要的是 Employee 对象而不是 Id：要看他的角色才能判断有没有权限报废

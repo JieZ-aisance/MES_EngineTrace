@@ -19,7 +19,7 @@ public class GetEngineBlockTraceHandler
 
     public async Task<EngineBlockTraceDto> HandleAsync(GetEngineBlockTraceQuery query, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(query.SerialNumber);
+        Require.NotEmpty(query.SerialNumber);
         var sn = query.SerialNumber.Trim();
 
         // 1. 缸体：工序记录和参数通过 AutoInclude 自动带出

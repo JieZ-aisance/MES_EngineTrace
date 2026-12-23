@@ -19,8 +19,8 @@ public class CreateEngineBlockHandler
     public async Task<Guid> HandleAsync(CreateEngineBlockCommand command, CancellationToken ct = default)
     {
         // 下面要用这两个值查库，先确认不为空；领域层会再做完整校验
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.WorkOrderNumber);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.SerialNumber);
+        Require.NotEmpty(command.WorkOrderNumber);
+        Require.NotEmpty(command.SerialNumber);
 
         // 领域层会去掉首尾空格再保存，查重时也要用去掉空格后的值，否则 " SN-001" 会漏过检查
         var orderNumber = command.WorkOrderNumber.Trim();

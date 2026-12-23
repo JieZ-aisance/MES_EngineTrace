@@ -76,7 +76,7 @@ public class ProcessParameter : Entity
         var upper = text.ToUpperInvariant();
 
         if (type == ParameterType.BoreGrade && !upper.All(c => c is >= 'A' and <= 'Z'))
-            throw new ArgumentException($"缸孔等级只能是字母，收到 \"{text}\"", nameof(text));
+            throw new ValidationException($"缸孔等级只能是字母，收到 \"{text}\"");
 
         return upper;
     }

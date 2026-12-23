@@ -20,14 +20,14 @@ public class CompleteOperationHandler
 
     public async Task<CompleteOperationResult> HandleAsync(CompleteOperationCommand command, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.SerialNumber);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.OperationCode);
+        Require.NotEmpty(command.SerialNumber);
+        Require.NotEmpty(command.OperationCode);
 
         // 1. 加载：缸体（带全部工序记录和参数）和它走的工艺路线（带参数规格，判定标准以它为准）
         var block = await _db.GetEngineBlockAsync(command.SerialNumber, ct);
         var routing = await _db.GetRoutingAsync(block.RoutingId, ct);
 
-        // 2. 上报内容 → 领域输入。名称为空、数值和文本都填或都不填时抛 ArgumentException（400）
+        // 2. 上报内容 → 领域输入。名称为空、数值和文本都填或都不填时抛 ValidationException（400）
         var values = (command.Parameters ?? [])
             .Select(p => new ReportedValue(p.Name, p.Value, p.TextValue))
             .ToList();

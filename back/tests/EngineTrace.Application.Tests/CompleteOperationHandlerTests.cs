@@ -181,14 +181,14 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
         new ParameterInput("油道泄漏", Value: 1m, TextValue: "A"),
     };
 
-    // 上报格式错误 → ArgumentException（Api 转成 400）
+    // 上报格式错误 → ValidationException（Api 转成 400）
     [Theory]
     [MemberData(nameof(MalformedParameters))]
-    public async Task MalformedParameter_ThrowsArgumentException(ParameterInput parameter)
+    public async Task MalformedParameter_ThrowsValidationException(ParameterInput parameter)
     {
         var sn = StartedBlock("OP60");
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
+        await Assert.ThrowsAsync<ValidationException>(() =>
             Handle(new CompleteOperationCommand(sn, "OP60", null, [parameter], null)));
     }
 }

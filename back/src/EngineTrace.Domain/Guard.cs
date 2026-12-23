@@ -1,13 +1,15 @@
 namespace EngineTrace.Domain;
 
 // 构造参数的通用校验，所有领域类共用（包括不继承 Entity 的值对象）
-// 参数不合法属于调用方传错，抛 ArgumentException；业务规则不满足才抛 DomainException
+// 文本为空、枚举值未定义：来自请求的数据可能这样，抛 ValidationException（400）
+// Guid 为空：Id 都由程序生成，不会来自请求，出现就是 bug，抛 ArgumentException（500）
+// 业务规则不满足才抛 DomainException（422）
 internal static class Guard
 {
     public static string NotEmpty(string value, string paramName)
     {
         if (string.IsNullOrWhiteSpace(value))
-            throw new ArgumentException("不能为空", paramName);
+            throw new ValidationException($"{paramName} 不能为空");
 
         return value.Trim();
     }
@@ -23,7 +25,7 @@ internal static class Guard
     public static TEnum Defined<TEnum>(TEnum value, string paramName) where TEnum : struct, Enum
     {
         if (!Enum.IsDefined(value))
-            throw new ArgumentOutOfRangeException(paramName, value, $"未知的 {typeof(TEnum).Name} 值");
+            throw new ValidationException($"{paramName} 是未知的 {typeof(TEnum).Name} 值：{value}");
 
         return value;
     }

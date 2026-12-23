@@ -1,3 +1,5 @@
+using EngineTrace.Domain;
+
 namespace EngineTrace.Application.Common;
 
 // 设备上报的时间（开工、完工）：没有上报时用服务器时间；上报了就以设备为准，但不能超过服务器时间加容差
@@ -14,8 +16,8 @@ internal static class ReportedTime
             return now;
 
         if (reported.Value > now + ClockTolerance)
-            throw new ArgumentException(
-                $"上报时间 {reported.Value} 晚于服务器时间 {now}（容差 {ClockTolerance.TotalMinutes} 分钟），请检查设备时钟", paramName);
+            throw new ValidationException(
+                $"{paramName} {reported.Value} 晚于服务器时间 {now}（容差 {ClockTolerance.TotalMinutes} 分钟），请检查设备时钟");
 
         return reported.Value;
     }

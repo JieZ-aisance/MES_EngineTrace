@@ -29,7 +29,7 @@ public class WorkOrder : Entity
     public WorkOrder(string orderNumber, string productModel, int plannedQuantity, Guid routingId)
     {
         if (plannedQuantity <= 0)
-            throw new ArgumentOutOfRangeException(nameof(plannedQuantity), plannedQuantity, "计划数量必须大于 0");
+            throw new ValidationException($"计划数量必须大于 0，收到 {plannedQuantity}");
 
         OrderNumber = Guard.NotEmpty(orderNumber, nameof(orderNumber));
         ProductModel = Guard.NotEmpty(productModel, nameof(productModel));

@@ -81,8 +81,8 @@ public class EngineBlock : Entity
         // R19：开工时间不能早于上一道工序的完工时间。完工时间由设备上报，时钟不准或报错会让履历的先后顺序颠倒
         var lastEndedAt = _operations.Max(o => o.EndedAt);
         if (lastEndedAt is not null && startedAt < lastEndedAt)
-            throw new ArgumentException(
-                $"开工时间 {startedAt} 不能早于上一道工序的完工时间 {lastEndedAt}", nameof(startedAt));
+            throw new ValidationException(
+                $"开工时间 {startedAt} 不能早于上一道工序的完工时间 {lastEndedAt}");
 
         // R18：设备类型必须和路线要求的一致。否则履历里记下的设备是错的，F9 追溯"在什么设备上做的"就不可信
         if (equipment.Type != operation.EquipmentType)

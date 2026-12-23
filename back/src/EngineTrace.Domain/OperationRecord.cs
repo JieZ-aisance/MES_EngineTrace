@@ -58,7 +58,7 @@ public class OperationRecord : Entity
         if (IsCompleted)
             throw new DomainException($"工序 {OperationCode} 已完工，不能重复完工");
         if (endedAt < StartedAt)
-            throw new ArgumentException($"完工时间 {endedAt} 不能早于开工时间 {StartedAt}", nameof(endedAt));
+            throw new ValidationException($"完工时间 {endedAt} 不能早于开工时间 {StartedAt}");
         if (manualResult is not null)
             Guard.Defined(manualResult.Value, nameof(manualResult));
 

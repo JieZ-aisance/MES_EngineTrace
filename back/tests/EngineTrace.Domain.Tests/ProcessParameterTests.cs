@@ -20,7 +20,7 @@ public class ProcessParameterTests
     [InlineData("A-")]
     public void BoreGrade_NonLetter_IsRejected(string grade)
     {
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ValidationException>(() =>
             new ProcessParameter("缸孔 1 等级", ParameterType.BoreGrade, grade));
     }
 

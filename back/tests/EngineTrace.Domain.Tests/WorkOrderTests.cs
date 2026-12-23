@@ -36,7 +36,7 @@ public class WorkOrderTests
     {
         var order = new WorkOrder("WO-003", "HR10", 1, RoutingId);
 
-        Assert.Throws<ArgumentException>(() => order.CreateEngineBlock(" ", "CAST-01"));
+        Assert.Throws<ValidationException>(() => order.CreateEngineBlock(" ", "CAST-01"));
         Assert.Equal(0, order.ReleasedQuantity);
     }
 
@@ -45,6 +45,6 @@ public class WorkOrderTests
     [InlineData(-1)]
     public void PlannedQuantity_MustBePositive(int quantity)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new WorkOrder("WO-004", "HR10", quantity, RoutingId));
+        Assert.Throws<ValidationException>(() => new WorkOrder("WO-004", "HR10", quantity, RoutingId));
     }
 }

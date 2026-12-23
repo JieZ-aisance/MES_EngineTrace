@@ -85,11 +85,13 @@ Handler 的固定步骤：按业务编号加载聚合 → 做需要查库的检�
 
 | 异常 | 状态码 | 含义 |
 |---|---|---|
-| `ArgumentException` | 400 | 请求格式不对：空编号、数值和文本都填等 |
+| `ValidationException` | 400 | 请求格式不对：空编号、数值和文本都填、上报时间晚于服务器时间等 |
 | `NotFoundException` | 404 | 编号查不到：SN、工单号、工号、设备编号、路线编号 |
 | `ConflictException`、数据库唯一约束冲突 | 409 | 和已有数据冲突，或同时修改 |
 | `DomainException` | 422 | 格式没问题，但业务规则不允许（设备据此拒绝加工） |
-| 其他 | 500 | 程序 bug，不把内部细节返回给调用方 |
+| 其他（包括 `ArgumentException`） | 500 | 程序 bug 或主数据配置错误，不把内部细节返回给调用方 |
+
+400 只映射自定义的 `ValidationException`，不映射 `ArgumentException`：框架和 LINQ 内部（如 `ToDictionary` 遇到重复键）也会抛 `ArgumentException`，映射成 400 会让程序 bug 伪装成"请求参数不合法"，日志里也不记成 500。
 
 JSON 里的枚举按名称读写（`"OnHold"`、`"LeakRate"`），和数据库的存法一致。
 

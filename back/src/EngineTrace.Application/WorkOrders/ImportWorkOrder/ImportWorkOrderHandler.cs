@@ -19,8 +19,8 @@ public class ImportWorkOrderHandler
     // 返回新工单的 Id
     public async Task<Guid> HandleAsync(ImportWorkOrderCommand command, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.OrderNumber);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.RoutingCode);
+        Require.NotEmpty(command.OrderNumber);
+        Require.NotEmpty(command.RoutingCode);
 
         var orderNumber = command.OrderNumber.Trim();
 
@@ -31,7 +31,7 @@ public class ImportWorkOrderHandler
         if (await _db.WorkOrders.AnyAsync(w => w.OrderNumber == orderNumber, ct))
             throw new ConflictException($"工单 {orderNumber} 已存在");
 
-        // 3. 创建：计划数量不合法、型号为空时抛 ArgumentException（400）
+        // 3. 创建：计划数量不合法、型号为空时抛 ValidationException（400）
         var workOrder = new WorkOrder(orderNumber, command.ProductModel, command.PlannedQuantity, routing.Id);
 
         // 4. 保存。两个请求同时导入同一工单号时，唯一约束拒绝后一个，由全局异常处理转成 409
