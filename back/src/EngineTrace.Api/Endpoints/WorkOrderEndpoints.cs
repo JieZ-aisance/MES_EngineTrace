@@ -14,7 +14,8 @@ public static class WorkOrderEndpoints
         group.MapPost("/", async (ImportWorkOrderCommand command, ImportWorkOrderHandler handler, CancellationToken ct) =>
             {
                 var id = await handler.HandleAsync(command, ct);
-                return Results.Created($"/work-orders/{id}", new ImportWorkOrderResponse(id));
+                // Phase 1 没有查询工单的接口，不返回 Location 头，免得指向一个不存在的地址
+                return Results.Created((string?)null, new ImportWorkOrderResponse(id));
             })
             .WithName("ImportWorkOrder")
             .Produces<ImportWorkOrderResponse>(StatusCodes.Status201Created)

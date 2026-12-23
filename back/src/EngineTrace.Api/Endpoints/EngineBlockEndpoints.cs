@@ -20,7 +20,9 @@ public static class EngineBlockEndpoints
         group.MapPost("/", async (CreateEngineBlockCommand command, CreateEngineBlockHandler handler, CancellationToken ct) =>
             {
                 var id = await handler.HandleAsync(command, ct);
-                return Results.Created($"/engine-blocks/{id}", new CreateEngineBlockResponse(id));
+                // Location 指向能查到这块缸体的接口：按 SN 查追溯（领域层存 SN 时会去掉首尾空格）
+                var sn = Uri.EscapeDataString(command.SerialNumber.Trim());
+                return Results.Created($"/engine-blocks/{sn}/trace", new CreateEngineBlockResponse(id));
             })
             .WithName("CreateEngineBlock")
             .Produces<CreateEngineBlockResponse>(StatusCodes.Status201Created)
