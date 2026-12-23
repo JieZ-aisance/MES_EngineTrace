@@ -52,7 +52,12 @@ public class StartOperationHandler
             // 同一块缸体同时收到两个开工请求：先保存的成功，后保存的因为缸体行版本（xmin）变了而失败
             // 开工只新增工序记录、不改缸体自己的列，缸体行本来不会被 UPDATE；
             // 是 EngineTraceDbContext.SaveChanges 把缸体一起标记为修改，xmin 才会被检查
-            // 同一道工序重复开工还有 (engine_block_id, operation_code) 唯一约束兜底（ExceptionHandling 里转成 409）
+            throw new ConflictException($"缸体 {block.SerialNumber} 正被其他请求修改，请重试");
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            // 同一道工序重复开工还有 (engine_block_id, operation_code) 唯一约束兜底：
+            // 两个请求同时到达时，可能是这条约束先拒绝，而不是 xmin。对调用方来说是同一件事，提示也一样
             throw new ConflictException($"缸体 {block.SerialNumber} 正被其他请求修改，请重试");
         }
 

@@ -34,9 +34,17 @@ public class ImportWorkOrderHandler
         // 3. 创建：计划数量不合法、型号为空时抛 ValidationException（400）
         var workOrder = new WorkOrder(orderNumber, command.ProductModel, command.PlannedQuantity, routing.Id);
 
-        // 4. 保存。两个请求同时导入同一工单号时，唯一约束拒绝后一个，由全局异常处理转成 409
+        // 4. 保存
         _db.WorkOrders.Add(workOrder);
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            // 两个请求同时导入同一工单号：都通过了上面的查重，数据库的唯一约束拒绝后保存的那个
+            throw new ConflictException($"工单 {orderNumber} 已存在");
+        }
 
         return workOrder.Id;
     }

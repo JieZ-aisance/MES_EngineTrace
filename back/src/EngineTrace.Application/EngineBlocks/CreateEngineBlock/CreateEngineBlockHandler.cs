@@ -50,6 +50,11 @@ public class CreateEngineBlockHandler
             // 不自动重试，让调用方重新提交，重新提交时会按最新的数量再判断一次
             throw new ConflictException($"工单 {orderNumber} 正被其他请求修改，请重试");
         }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            // 两个请求同时用同一个 SN：都通过了上面的查重，数据库的唯一约束拒绝后保存的那个
+            throw new ConflictException($"SN {serialNumber} 已存在");
+        }
 
         return block.Id;
     }

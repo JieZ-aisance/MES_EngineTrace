@@ -1,8 +1,6 @@
 using EngineTrace.Application.Common;
 using EngineTrace.Domain;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace EngineTrace.Api;
 
@@ -22,11 +20,8 @@ public sealed class ExceptionHandling(IProblemDetailsService problemDetails) : I
             NotFoundException => (StatusCodes.Status404NotFound, "找不到对象"),
 
             // 和已有数据冲突：SN 重复、工单同时被修改
+            // 数据库唯一约束冲突由各 Handler 转成 ConflictException，Api 不认识数据库错误码
             ConflictException => (StatusCodes.Status409Conflict, "数据冲突"),
-
-            // 两个请求同时用同一个 SN，都通过了 Application 层的查重，数据库唯一约束拒绝后一个
-            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
-                => (StatusCodes.Status409Conflict, "数据冲突"),
 
             // 请求格式没问题，但业务规则不允许：超出计划数量、挂起件开工、跳序等
             DomainException => (StatusCodes.Status422UnprocessableEntity, "业务规则不允许"),
