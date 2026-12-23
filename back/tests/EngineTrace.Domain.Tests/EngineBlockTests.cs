@@ -5,6 +5,9 @@ public class EngineBlockTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 29, 8, 0, 0, TimeSpan.Zero);
 
+    // 第 n 道工序在 T0 + n 分钟开工、1 分钟内完工，保证开工时间不早于上一道的完工时间（R19）
+    private static DateTimeOffset At(int n) => T0.AddMinutes(n);
+
     // OP10–OP180，记录方式按 DomainAnalysis.md 2.1 ②
     private static readonly Routing Routing = new("EB-V1", "缸体线", new[]
     {
@@ -68,25 +71,25 @@ public class EngineBlockTests
         var code = $"OP{n}";
         var mode = Routing.Find(code)!.RecordingMode;
         var employee = mode == RecordingMode.ManualJudgment ? Inspector : Operator;
-        block.StartOperation(Routing, code, EquipmentFor(code), employee, T0);
+        block.StartOperation(Routing, code, EquipmentFor(code), employee, At(n));
 
         switch (mode)
         {
             case RecordingMode.HistoryOnly:
-                block.CompleteOperation(Routing, code, T0.AddMinutes(1), []);
+                block.CompleteOperation(Routing, code, At(n).AddMinutes(1), []);
                 break;
             case RecordingMode.ParameterRecording:
-                block.CompleteOperation(Routing, code, T0.AddMinutes(1), [new ReportedValue("温度", 60m)]);
+                block.CompleteOperation(Routing, code, At(n).AddMinutes(1), [new ReportedValue("温度", 60m)]);
                 break;
             case RecordingMode.Measurement when n == 70:
-                block.CompleteOperation(Routing, code, T0.AddMinutes(1), Enumerable.Range(1, 10)
+                block.CompleteOperation(Routing, code, At(n).AddMinutes(1), Enumerable.Range(1, 10)
                     .Select(i => new ReportedValue($"螺栓 {i} 扭矩", 52m)));
                 break;
             case RecordingMode.Measurement:
-                block.CompleteOperation(Routing, code, T0.AddMinutes(1), [Leak(1.0m)]);
+                block.CompleteOperation(Routing, code, At(n).AddMinutes(1), [Leak(1.0m)]);
                 break;
             case RecordingMode.ManualJudgment:
-                block.CompleteOperation(Routing, code, T0.AddMinutes(1), [], InspectionResult.OK);
+                block.CompleteOperation(Routing, code, At(n).AddMinutes(1), [], InspectionResult.OK);
                 break;
         }
     }
@@ -115,19 +118,19 @@ public class EngineBlockTests
         foreach (var n in new[] { 10, 20, 30, 40, 50 })
             RunPassing(block, n);
 
-        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0);
-        block.CompleteOperation(Routing, "OP60", T0.AddMinutes(2), [Leak(3.2m)]);
+        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, At(60));
+        block.CompleteOperation(Routing, "OP60", At(60).AddMinutes(2), [Leak(3.2m)]);
 
         Assert.Equal(InspectionResult.NG, block.Operations[^1].Result);
         Assert.Equal(EngineBlockStatus.OnHold, block.Status);
         Assert.Throws<DomainException>(() =>
-            block.StartOperation(Routing, "OP70", EquipmentFor("OP70"), Operator, T0.AddMinutes(3)));
+            block.StartOperation(Routing, "OP70", EquipmentFor("OP70"), Operator, At(70).AddMinutes(3)));
 
-        block.Scrap(Inspector, T0.AddMinutes(10));
+        block.Scrap(Inspector, At(80));
 
         Assert.Equal(EngineBlockStatus.Scrapped, block.Status);
         Assert.Equal(Inspector.Id, block.ScrappedByEmployeeId);
-        Assert.Equal(T0.AddMinutes(10), block.ScrappedAt);
+        Assert.Equal(At(80), block.ScrappedAt);
     }
 
     [Fact]
@@ -138,7 +141,7 @@ public class EngineBlockTests
             RunPassing(block, n);
 
         var ex = Assert.Throws<DomainException>(() =>
-            block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0));
+            block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, At(60)));
         Assert.Contains("OP50", ex.Message);
     }
 
@@ -162,9 +165,9 @@ public class EngineBlockTests
         var block = NewBlock("SN-010");
         foreach (var n in new[] { 10, 20, 30, 40, 50 })
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0);
+        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, At(60));
 
-        Assert.Throws<DomainException>(() => block.CompleteOperation(Routing, "OP60", T0.AddMinutes(1), []));
+        Assert.Throws<DomainException>(() => block.CompleteOperation(Routing, "OP60", At(60).AddMinutes(1), []));
         Assert.Equal(EngineBlockStatus.InProduction, block.Status);
     }
 
@@ -174,9 +177,9 @@ public class EngineBlockTests
         var block = NewBlock("SN-012");
         foreach (var n in AllOps.Where(n => n < 170))
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP170", EquipmentFor("OP170"), Inspector, T0);
+        block.StartOperation(Routing, "OP170", EquipmentFor("OP170"), Inspector, At(170));
 
-        Assert.Throws<DomainException>(() => block.CompleteOperation(Routing, "OP170", T0.AddMinutes(1), []));
+        Assert.Throws<DomainException>(() => block.CompleteOperation(Routing, "OP170", At(170).AddMinutes(1), []));
     }
 
     [Fact]
@@ -185,9 +188,9 @@ public class EngineBlockTests
         var block = NewBlock("SN-013");
         foreach (var n in AllOps.Where(n => n < 170))
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP170", EquipmentFor("OP170"), Inspector, T0);
+        block.StartOperation(Routing, "OP170", EquipmentFor("OP170"), Inspector, At(170));
 
-        block.CompleteOperation(Routing, "OP170", T0.AddMinutes(1), [], InspectionResult.NG);
+        block.CompleteOperation(Routing, "OP170", At(170).AddMinutes(1), [], InspectionResult.NG);
 
         Assert.Equal(EngineBlockStatus.OnHold, block.Status);
     }
@@ -196,10 +199,10 @@ public class EngineBlockTests
     public void ManualResult_OnNonManualOperation_IsRejected()
     {
         var block = NewBlock("SN-014");
-        block.StartOperation(Routing, "OP10", EquipmentFor("OP10"), Operator, T0);
+        block.StartOperation(Routing, "OP10", EquipmentFor("OP10"), Operator, At(10));
 
         Assert.Throws<DomainException>(() =>
-            block.CompleteOperation(Routing, "OP10", T0.AddMinutes(1), [], InspectionResult.OK));
+            block.CompleteOperation(Routing, "OP10", At(10).AddMinutes(1), [], InspectionResult.OK));
     }
 
     // ---------- 报废权限 ----------
@@ -210,10 +213,10 @@ public class EngineBlockTests
         var block = NewBlock("SN-020");
         foreach (var n in new[] { 10, 20, 30, 40, 50 })
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0);
-        block.CompleteOperation(Routing, "OP60", T0.AddMinutes(1), [Leak(5m)]);
+        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, At(60));
+        block.CompleteOperation(Routing, "OP60", At(60).AddMinutes(1), [Leak(5m)]);
 
-        Assert.Throws<DomainException>(() => block.Scrap(Operator, T0.AddMinutes(5)));
+        Assert.Throws<DomainException>(() => block.Scrap(Operator, At(80)));
         Assert.Equal(EngineBlockStatus.OnHold, block.Status);
         Assert.Null(block.ScrappedByEmployeeId);
     }

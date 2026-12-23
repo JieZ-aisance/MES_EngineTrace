@@ -35,8 +35,8 @@ public class StartOperationHandler
         var equipment = await _db.GetEquipmentAsync(command.EquipmentCode, ct);
         var employee = await _db.GetEmployeeAsync(command.EmployeeNumber, ct);
 
-        // 以设备上报的时间为准：那才是实际开工的时刻；没有上报时用服务器时间
-        var startedAt = command.StartedAt ?? _time.GetUtcNow();
+        // 以设备上报的时间为准：那才是实际开工的时刻；没有上报时用服务器时间。晚于服务器时间（超过容差）返回 400
+        var startedAt = ReportedTime.Resolve(command.StartedAt, _time, nameof(command.StartedAt));
 
         // 3. 业务规则交给领域：不允许时抛 DomainException（422），设备据此拒绝开工
         //    传 Equipment、Employee 对象而不是 Id：要看设备类型（R18）和开工人的角色（OP170 人工判定）

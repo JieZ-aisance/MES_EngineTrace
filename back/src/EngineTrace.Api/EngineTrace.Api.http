@@ -83,7 +83,7 @@ Content-Type: application/json
   "manualResult": "OK"
 }
 
-### F7：报废挂起件。只有质检员（E2001）能判；缸体必须是 OnHold。scrappedAt 可省略
+### F7：报废挂起件。只有质检员（E2001）能判；缸体必须是 OnHold。判定时间用服务器时间
 POST {{host}}/engine-blocks/SN-001/scrap
 Content-Type: application/json
 

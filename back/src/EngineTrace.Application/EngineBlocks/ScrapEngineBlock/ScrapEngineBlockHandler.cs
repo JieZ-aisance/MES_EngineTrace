@@ -27,7 +27,8 @@ public class ScrapEngineBlockHandler
         var block = await _db.GetEngineBlockAsync(command.SerialNumber, ct);
         var inspector = await _db.GetEmployeeAsync(command.EmployeeNumber, ct);
 
-        var scrappedAt = command.ScrappedAt ?? _time.GetUtcNow();
+        // 判定时间用服务器时间：不像开工、完工那样有设备时间可依据，客户端传的时间没法核实
+        var scrappedAt = _time.GetUtcNow();
 
         // 2. 业务规则交给领域：缸体不是挂起状态、判定人不是质检员时抛 DomainException（422）
         block.Scrap(inspector, scrappedAt);

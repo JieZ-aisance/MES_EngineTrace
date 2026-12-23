@@ -32,8 +32,8 @@ public class CompleteOperationHandler
             .Select(p => new ReportedValue(p.Name, p.Value, p.TextValue))
             .ToList();
 
-        // 以设备上报的时间为准；没有上报时用服务器时间
-        var endedAt = command.EndedAt ?? _time.GetUtcNow();
+        // 以设备上报的时间为准；没有上报时用服务器时间。晚于服务器时间（超过容差）返回 400
+        var endedAt = ReportedTime.Resolve(command.EndedAt, _time, nameof(command.EndedAt));
 
         // 3. 业务规则交给领域：没在做这道工序、漏报、多报、类型不符等抛 DomainException（422）；NG 时缸体自动挂起
         var record = block.CompleteOperation(routing, command.OperationCode, endedAt, values, command.ManualResult);

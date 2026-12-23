@@ -262,6 +262,8 @@ Phase 2 以运行时 dll 插件的方式扩展，第一个插件是刀具管理�
 | R16 | 参数规格必须和记录方式匹配（见 `RecordingMode` 表），同一道工序内参数名称不重复；配错了在写入路线时就报错 | 主数据 | `RoutingOperation` 构造函数 |
 | R17 | 工艺路线发布后不修改；改工序或公差要发新版本，新工单指向新版本 | 主数据 | 约定（Phase 1 没有路线维护功能） |
 | R18 | 开工设备的类型必须和路线工序要求的设备类型一致（如 OP60 只能用试漏机） | F3 | `EngineBlock.StartOperation` |
+| R19 | 开工时间不能早于上一道工序的完工时间 | F3 | `EngineBlock.StartOperation` |
+| R20 | 设备上报的开工、完工时间不能晚于服务器时间 + 5 分钟；报废时间一律用服务器时间 | F3、F4、F7 | `ReportedTime`、`ScrapEngineBlockHandler` |
 
 <a id="class-diagram"></a>
 

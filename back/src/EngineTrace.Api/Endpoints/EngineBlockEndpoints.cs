@@ -87,7 +87,7 @@ public static class EngineBlockEndpoints
                 async (string serialNumber, ScrapEngineBlockRequest request,
                        ScrapEngineBlockHandler handler, CancellationToken ct) =>
                 {
-                    var command = new ScrapEngineBlockCommand(serialNumber, request.EmployeeNumber, request.ScrappedAt);
+                    var command = new ScrapEngineBlockCommand(serialNumber, request.EmployeeNumber);
                     await handler.HandleAsync(command, ct);
                     return Results.NoContent();
                 })
@@ -123,5 +123,5 @@ public static class EngineBlockEndpoints
 
     public record ReleaseEngineBlockRequest(string RackNumber);
 
-    public record ScrapEngineBlockRequest(string EmployeeNumber, DateTimeOffset? ScrappedAt);
+    public record ScrapEngineBlockRequest(string EmployeeNumber);
 }
