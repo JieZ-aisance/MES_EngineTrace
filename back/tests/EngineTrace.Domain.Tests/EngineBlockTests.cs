@@ -25,12 +25,14 @@ public class EngineBlockTests
         Op(180, RecordingMode.HistoryOnly),
     });
 
-    private static readonly Guid EquipmentId = Guid.NewGuid();
+    // 开工时用的设备：类型和路线里这道工序要求的一致（R18）
+    private static Equipment EquipmentFor(string code) =>
+        new($"EQ-{code}", "测试设备", Routing.Find(code)!.EquipmentType);
     private static readonly Employee Operator = new("E001", "三", "张", EmployeeRole.Operator);
     private static readonly Employee Inspector = new("Q001", "四", "李", EmployeeRole.Inspector);
 
     // 参数规格：OP70 是 10 颗螺栓的扭矩；其他测量值工序是一个泄漏值；工艺参数工序是一个温度
-    private static RoutingOperation Op(int n, RecordingMode mode) => new(n, $"OP{n}", $"工序{n}", mode, mode switch
+    private static RoutingOperation Op(int n, RecordingMode mode) => new(n, $"OP{n}", $"工序{n}", EquipmentTypeOf(n), mode, mode switch
     {
         RecordingMode.Measurement when n == 70 => Enumerable.Range(1, 10)
             .Select(i => new ParameterSpec($"螺栓 {i} 扭矩", ParameterType.BoltTorque, "N·m", 50m, 55m)),
@@ -38,6 +40,21 @@ public class EngineBlockTests
         RecordingMode.ParameterRecording => [new ParameterSpec("温度", ParameterType.Temperature, "°C")],
         _ => null,
     });
+
+    // 每道工序的设备类型，和 docs/DomainAnalysis.md 的 EquipmentType 表一致
+    private static EquipmentType EquipmentTypeOf(int n) => n switch
+    {
+        50 or 140 => EquipmentType.Washer,
+        60 or 160 => EquipmentType.LeakTester,
+        70 => EquipmentType.TighteningMachine,
+        80 => EquipmentType.RougheningMachine,
+        90 => EquipmentType.CoatingMachine,
+        130 => EquipmentType.HoningMachine,
+        150 => EquipmentType.MeasuringStation,
+        170 => EquipmentType.InspectionStation,
+        180 => EquipmentType.ScanStation,
+        _ => EquipmentType.MachiningCenter,
+    };
 
     private static EngineBlock NewBlock(string sn) =>
         new WorkOrder("WO-TEST", "HR10", 1, Routing.Id).CreateEngineBlock(sn, "CAST-2026-001");
@@ -51,7 +68,7 @@ public class EngineBlockTests
         var code = $"OP{n}";
         var mode = Routing.Find(code)!.RecordingMode;
         var employee = mode == RecordingMode.ManualJudgment ? Inspector : Operator;
-        block.StartOperation(Routing, code, EquipmentId, employee, T0);
+        block.StartOperation(Routing, code, EquipmentFor(code), employee, T0);
 
         switch (mode)
         {
@@ -98,13 +115,13 @@ public class EngineBlockTests
         foreach (var n in new[] { 10, 20, 30, 40, 50 })
             RunPassing(block, n);
 
-        block.StartOperation(Routing, "OP60", EquipmentId, Operator, T0);
+        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0);
         block.CompleteOperation(Routing, "OP60", T0.AddMinutes(2), [Leak(3.2m)]);
 
         Assert.Equal(InspectionResult.NG, block.Operations[^1].Result);
         Assert.Equal(EngineBlockStatus.OnHold, block.Status);
         Assert.Throws<DomainException>(() =>
-            block.StartOperation(Routing, "OP70", EquipmentId, Operator, T0.AddMinutes(3)));
+            block.StartOperation(Routing, "OP70", EquipmentFor("OP70"), Operator, T0.AddMinutes(3)));
 
         block.Scrap(Inspector, T0.AddMinutes(10));
 
@@ -121,7 +138,7 @@ public class EngineBlockTests
             RunPassing(block, n);
 
         var ex = Assert.Throws<DomainException>(() =>
-            block.StartOperation(Routing, "OP60", EquipmentId, Operator, T0));
+            block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0));
         Assert.Contains("OP50", ex.Message);
     }
 
@@ -145,7 +162,7 @@ public class EngineBlockTests
         var block = NewBlock("SN-010");
         foreach (var n in new[] { 10, 20, 30, 40, 50 })
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP60", EquipmentId, Operator, T0);
+        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0);
 
         Assert.Throws<DomainException>(() => block.CompleteOperation(Routing, "OP60", T0.AddMinutes(1), []));
         Assert.Equal(EngineBlockStatus.InProduction, block.Status);
@@ -157,7 +174,7 @@ public class EngineBlockTests
         var block = NewBlock("SN-012");
         foreach (var n in AllOps.Where(n => n < 170))
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP170", EquipmentId, Inspector, T0);
+        block.StartOperation(Routing, "OP170", EquipmentFor("OP170"), Inspector, T0);
 
         Assert.Throws<DomainException>(() => block.CompleteOperation(Routing, "OP170", T0.AddMinutes(1), []));
     }
@@ -168,7 +185,7 @@ public class EngineBlockTests
         var block = NewBlock("SN-013");
         foreach (var n in AllOps.Where(n => n < 170))
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP170", EquipmentId, Inspector, T0);
+        block.StartOperation(Routing, "OP170", EquipmentFor("OP170"), Inspector, T0);
 
         block.CompleteOperation(Routing, "OP170", T0.AddMinutes(1), [], InspectionResult.NG);
 
@@ -179,7 +196,7 @@ public class EngineBlockTests
     public void ManualResult_OnNonManualOperation_IsRejected()
     {
         var block = NewBlock("SN-014");
-        block.StartOperation(Routing, "OP10", EquipmentId, Operator, T0);
+        block.StartOperation(Routing, "OP10", EquipmentFor("OP10"), Operator, T0);
 
         Assert.Throws<DomainException>(() =>
             block.CompleteOperation(Routing, "OP10", T0.AddMinutes(1), [], InspectionResult.OK));
@@ -193,7 +210,7 @@ public class EngineBlockTests
         var block = NewBlock("SN-020");
         foreach (var n in new[] { 10, 20, 30, 40, 50 })
             RunPassing(block, n);
-        block.StartOperation(Routing, "OP60", EquipmentId, Operator, T0);
+        block.StartOperation(Routing, "OP60", EquipmentFor("OP60"), Operator, T0);
         block.CompleteOperation(Routing, "OP60", T0.AddMinutes(1), [Leak(5m)]);
 
         Assert.Throws<DomainException>(() => block.Scrap(Operator, T0.AddMinutes(5)));

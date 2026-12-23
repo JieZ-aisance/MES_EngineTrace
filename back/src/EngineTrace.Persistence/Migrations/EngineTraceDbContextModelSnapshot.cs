@@ -439,6 +439,12 @@ namespace EngineTrace.Persistence.Migrations
                                 .HasColumnType("integer")
                                 .HasColumnName("sequence");
 
+                            b1.Property<string>("EquipmentType")
+                                .IsRequired()
+                                .HasMaxLength(30)
+                                .HasColumnType("character varying(30)")
+                                .HasColumnName("equipment_type");
+
                             b1.Property<string>("Name")
                                 .IsRequired()
                                 .HasMaxLength(100)

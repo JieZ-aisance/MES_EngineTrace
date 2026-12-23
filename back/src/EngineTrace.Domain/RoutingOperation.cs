@@ -1,6 +1,6 @@
 namespace EngineTrace.Domain;
 
-// 工艺路线里的一道工序定义，如 (60, "OP60", "中间试漏", Measurement, [油道泄漏 ≤ 2.0, 水道泄漏 ≤ 2.0])
+// 工艺路线里的一道工序定义，如 (60, "OP60", "中间试漏", LeakTester, Measurement, [油道泄漏 ≤ 2.0, 水道泄漏 ≤ 2.0])
 // 值对象：没有自己的身份；创建后不可修改
 public sealed record RoutingOperation
 {
@@ -11,6 +11,10 @@ public sealed record RoutingOperation
     public string OperationCode { get; }
 
     public string Name { get; }
+
+    // 这道工序要在哪类设备上做：开工时校验（R18），保证履历里记下的设备是对的
+    // Phase 1 每道工序只有一类主设备（见 docs/DomainAnalysis.md 的 EquipmentType 表）
+    public EquipmentType EquipmentType { get; }
 
     // 记录方式：决定完工时必须上报什么
     public RecordingMode RecordingMode { get; }
@@ -28,6 +32,7 @@ public sealed record RoutingOperation
         int sequence,
         string operationCode,
         string name,
+        EquipmentType equipmentType,
         RecordingMode recordingMode,
         IEnumerable<ParameterSpec>? parameters = null)
     {
@@ -37,6 +42,7 @@ public sealed record RoutingOperation
         Sequence = sequence;
         OperationCode = OperationRecord.NormalizeCode(Guard.NotEmpty(operationCode, nameof(operationCode)));
         Name = Guard.NotEmpty(name, nameof(name));
+        EquipmentType = Guard.Defined(equipmentType, nameof(equipmentType));
         RecordingMode = Guard.Defined(recordingMode, nameof(recordingMode));
 
         var specs = parameters?.ToList() ?? [];

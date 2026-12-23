@@ -33,7 +33,7 @@
 | 工序记录     | Operation record   | Enregistrement d'opération     | `OperationRecord`  | 实体（属于缸体）  | 一块缸体在一道工序上的一次执行：设备、人员、开工 / 完工时间、参数、结果；只能通过 `EngineBlock` 创建       |
 | 工艺参数     | Process parameter  | Paramètre de procédé           | `ProcessParameter` | 实体（属于工序记录） | 完工时记下的一个参数：名称、类型、值、单位、上下限、结果。类型、单位、上下限按名称从 `ParameterSpec` 复制（记录判定当时的标准，路线换版不影响历史）；有上下限时自动判定 OK / NG。具体类型见 `ParameterType` |
 | 工艺路线     | Routing            | Gamme de fabrication           | `Routing`          | 实体 · 聚合根     | 一种型号要依次经过的工序及每道工序的参数规格；工序是数据不是代码；用于防跳序、完工判定和放行前检查。发布后不修改，改动发新版本（`EB-HR10-V1` → `V2`） |
-| 路线工序     | Routing operation  | Opération de gamme             | `RoutingOperation` | 值对象（record）  | 路线里的一道工序定义：顺序号、工序编号、名称、记录方式（见 `RecordingMode`）、参数规格列表；不继承 `Entity` |
+| 路线工序     | Routing operation  | Opération de gamme             | `RoutingOperation` | 值对象（record）  | 路线里的一道工序定义：顺序号、工序编号、名称、设备类型（见 `EquipmentType`）、记录方式（见 `RecordingMode`）、参数规格列表；不继承 `Entity` |
 | 参数规格     | Parameter spec     | Spécification de paramètre     | `ParameterSpec`    | 值对象（record，属于路线工序） | 一道工序要上报的一个参数：名称、类型、单位、可选上下限。工艺主数据，由工艺工程师维护，不由设备上报；有上下限的要判定，没有的只记录 |
 | 上报值       | Reported value     | Valeur remontée                | `ReportedValue`    | 值对象（record，领域输入） | 设备完工时上报的一个值：只有名称 + 数值或文本值。不持久化，完工时和 `ParameterSpec` 按名称匹配后生成 `ProcessParameter` |
 | 加工设备     | Equipment          | Équipement                     | `Equipment`        | 实体 · 聚合根     | 设备编号、名称、类型；包括 CNC、清洗机、试漏机、拧紧机、测量站等，具体类型见 `EquipmentType`               |
@@ -261,6 +261,7 @@ Phase 2 以运行时 dll 插件的方式扩展，第一个插件是刀具管理�
 | R15 | 路线上全部工序（含 OP180）都合格完成才能放行；放行时记录料架号 | F8 | `EngineBlock.Release` |
 | R16 | 参数规格必须和记录方式匹配（见 `RecordingMode` 表），同一道工序内参数名称不重复；配错了在写入路线时就报错 | 主数据 | `RoutingOperation` 构造函数 |
 | R17 | 工艺路线发布后不修改；改工序或公差要发新版本，新工单指向新版本 | 主数据 | 约定（Phase 1 没有路线维护功能） |
+| R18 | 开工设备的类型必须和路线工序要求的设备类型一致（如 OP60 只能用试漏机） | F3 | `EngineBlock.StartOperation` |
 
 <a id="class-diagram"></a>
 

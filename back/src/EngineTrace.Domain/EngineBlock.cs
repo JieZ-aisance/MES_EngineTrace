@@ -48,11 +48,13 @@ public class EngineBlock : Entity
     public bool CanStartOperation =>
         Status == EngineBlockStatus.InProduction && !_operations.Any(o => !o.IsCompleted);
 
-    // F3：开工。校验：状态正常、工序在路线内、没做过、上一道工序已合格完成（防跳序）、人工判定工序只能由质检员开工
-    // 传入 Employee 而不是 Id：要看角色才能判断有没有资格（和 Scrap 一样）
+    // F3：开工。校验：状态正常、工序在路线内、没做过、上一道工序已合格完成（防跳序）、
+    // 设备类型和工序要求一致、人工判定工序只能由质检员开工
+    // 传入 Equipment、Employee 而不是 Id：要看设备类型、人员角色才能判断（和 Scrap 一样）
     public OperationRecord StartOperation(
-        Routing routing, string operationCode, Guid equipmentId, Employee employee, DateTimeOffset startedAt)
+        Routing routing, string operationCode, Equipment equipment, Employee employee, DateTimeOffset startedAt)
     {
+        ArgumentNullException.ThrowIfNull(equipment);
         ArgumentNullException.ThrowIfNull(employee);
         EnsureStatus(EngineBlockStatus.InProduction, "开工");
         EnsureRouting(routing);
@@ -76,13 +78,18 @@ public class EngineBlock : Entity
             throw new DomainException(
                 $"缸体 {SerialNumber} 的上一道工序 {previous.OperationCode} 未合格完成，不能跳序开工");
 
+        // R18：设备类型必须和路线要求的一致。否则履历里记下的设备是错的，F9 追溯"在什么设备上做的"就不可信
+        if (equipment.Type != operation.EquipmentType)
+            throw new DomainException(
+                $"工序 {operation.OperationCode} 要在 {operation.EquipmentType} 上做，设备 {equipment.Code} 的类型是 {equipment.Type}");
+
         // 人工判定工序（OP170）的 OK / NG 由开工人给出，所以开工时就要求是质检员
         // 工序记录里存的开工人，就是"谁判的"，追溯时可以查到
         if (operation.RecordingMode == RecordingMode.ManualJudgment && !employee.CanPerformManualJudgment)
             throw new DomainException(
                 $"工序 {operation.OperationCode} 是人工判定工序，{employee.EmployeeNumber} 的角色是 {employee.Role}，只有质检员能开工");
 
-        var record = new OperationRecord(operation, equipmentId, employee.Id, startedAt);
+        var record = new OperationRecord(operation, equipment.Id, employee.Id, startedAt);
         _operations.Add(record);
         return record;
     }

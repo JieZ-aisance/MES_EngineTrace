@@ -25,6 +25,7 @@ internal sealed class RoutingConfiguration : IEntityTypeConfiguration<Routing>
             o.Property(x => x.Sequence).ValueGeneratedNever();
             o.Property(x => x.OperationCode).HasMaxLength(20);
             o.Property(x => x.Name).HasMaxLength(100);
+            o.Property(x => x.EquipmentType);
             o.Property(x => x.RecordingMode);
 
             o.HasIndex("RoutingId", nameof(RoutingOperation.OperationCode)).IsUnique();

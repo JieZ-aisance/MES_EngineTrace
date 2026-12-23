@@ -19,14 +19,15 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
     {
         var routing = new Routing(Unique("RT"), "测试路线", new[]
         {
-            new RoutingOperation(10, "OP10", "粗铣 + 打码", RecordingMode.HistoryOnly),
-            new RoutingOperation(60, "OP60", "中间试漏", RecordingMode.Measurement,
+            new RoutingOperation(10, "OP10", "粗铣 + 打码", EquipmentType.LeakTester, RecordingMode.HistoryOnly),
+            new RoutingOperation(60, "OP60", "中间试漏", EquipmentType.LeakTester, RecordingMode.Measurement,
                 [new ParameterSpec("油道泄漏", ParameterType.LeakRate, "cc/min", upperLimit: 2.0m)]),
-            new RoutingOperation(130, "OP130", "珩磨 + 分级", RecordingMode.ParameterRecording,
+            new RoutingOperation(130, "OP130", "珩磨 + 分级", EquipmentType.LeakTester, RecordingMode.ParameterRecording,
                 [new ParameterSpec("缸孔 1 等级", ParameterType.BoreGrade)]),
-            new RoutingOperation(170, "OP170", "目视检查", RecordingMode.ManualJudgment),
+            new RoutingOperation(170, "OP170", "目视检查", EquipmentType.LeakTester, RecordingMode.ManualJudgment),
         });
         var workOrder = new WorkOrder(Unique("WO"), "HR10", 10, routing.Id);
+        // 测试路线的工序都要求试漏机（R18），所以只准备这一台设备
         var equipment = new Equipment(Unique("EQ"), "测试设备", EquipmentType.LeakTester);
         var op = new Employee(Unique("E"), "三", "张", EmployeeRole.Operator);
         var inspector = new Employee(Unique("Q"), "四", "李", EmployeeRole.Inspector);
@@ -38,7 +39,7 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
         var t = T0;
         foreach (var o in routing.Operations)
         {
-            block.StartOperation(routing, o.OperationCode, equipment.Id,
+            block.StartOperation(routing, o.OperationCode, equipment,
                 o.RecordingMode == RecordingMode.ManualJudgment ? inspector : op, t);
             if (o.OperationCode == operationCode)
                 break;

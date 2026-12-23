@@ -39,8 +39,8 @@ public class StartOperationHandler
         var startedAt = command.StartedAt ?? _time.GetUtcNow();
 
         // 3. 业务规则交给领域：不允许时抛 DomainException（422），设备据此拒绝开工
-        //    传 Employee 对象而不是 Id：人工判定工序（OP170）要看开工人的角色
-        var record = block.StartOperation(routing, command.OperationCode, equipment.Id, employee, startedAt);
+        //    传 Equipment、Employee 对象而不是 Id：要看设备类型（R18）和开工人的角色（OP170 人工判定）
+        var record = block.StartOperation(routing, command.OperationCode, equipment, employee, startedAt);
 
         // 4. 保存：新工序记录随缸体聚合一起插入
         try

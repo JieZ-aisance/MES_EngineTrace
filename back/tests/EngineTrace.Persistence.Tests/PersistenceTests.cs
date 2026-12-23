@@ -20,13 +20,14 @@ public class PersistenceTests(DatabaseFixture fixture)
         // 故意乱序传入，验证读回来后仍按顺序号排序
         var routing = new Routing(Unique("RT"), "测试路线", new[]
         {
-            new RoutingOperation(130, "OP130", "珩磨 + 分级", RecordingMode.ParameterRecording,
+            new RoutingOperation(130, "OP130", "珩磨 + 分级", EquipmentType.LeakTester, RecordingMode.ParameterRecording,
                 [new ParameterSpec("缸孔 1 等级", ParameterType.BoreGrade), new ParameterSpec("缸孔 2 等级", ParameterType.BoreGrade)]),
-            new RoutingOperation(10, "OP10", "粗铣 + 打码", RecordingMode.HistoryOnly),
-            new RoutingOperation(60, "OP60", "中间试漏", RecordingMode.Measurement,
+            new RoutingOperation(10, "OP10", "粗铣 + 打码", EquipmentType.LeakTester, RecordingMode.HistoryOnly),
+            new RoutingOperation(60, "OP60", "中间试漏", EquipmentType.LeakTester, RecordingMode.Measurement,
                 [new ParameterSpec("油道泄漏", ParameterType.LeakRate, "cc/min", upperLimit: 2.0m)]),
         });
         var workOrder = new WorkOrder(Unique("WO"), "HR10", plannedQuantity, routing.Id);
+        // 测试路线的工序都要求试漏机（R18），所以只准备这一台设备
         var equipment = new Equipment(Unique("EQ"), "测试设备", EquipmentType.LeakTester);
         var op = new Employee(Unique("E"), "三", "张", EmployeeRole.Operator);
         var inspector = new Employee(Unique("Q"), "四", "李", EmployeeRole.Inspector);
@@ -55,14 +56,14 @@ public class PersistenceTests(DatabaseFixture fixture)
             var workOrder = db.WorkOrders.Single(w => w.Id == s.WorkOrder.Id);
             var block = workOrder.CreateEngineBlock(sn, "CAST-01");
 
-            block.StartOperation(s.Routing, "OP10", s.Equipment.Id, s.Operator, T0);
+            block.StartOperation(s.Routing, "OP10", s.Equipment, s.Operator, T0);
             block.CompleteOperation(s.Routing, "OP10", T0.AddMinutes(5), []);
 
-            block.StartOperation(s.Routing, "OP60", s.Equipment.Id, s.Operator, T0.AddMinutes(10));
+            block.StartOperation(s.Routing, "OP60", s.Equipment, s.Operator, T0.AddMinutes(10));
             block.CompleteOperation(s.Routing, "OP60", T0.AddMinutes(12),
                 [new ReportedValue("油道泄漏", 1.234567m)]);
 
-            block.StartOperation(s.Routing, "OP130", s.Equipment.Id, s.Operator, T0.AddMinutes(20));
+            block.StartOperation(s.Routing, "OP130", s.Equipment, s.Operator, T0.AddMinutes(20));
             block.CompleteOperation(s.Routing, "OP130", T0.AddMinutes(25),
             [
                 new ReportedValue("缸孔 1 等级", textValue: "A"),
@@ -111,7 +112,7 @@ public class PersistenceTests(DatabaseFixture fixture)
             var routing = db.Routings.Single(r => r.Id == s.Routing.Id);
             var block = db.EngineBlocks.Single(b => b.SerialNumber == sn);
 
-            block.StartOperation(routing, "OP10", s.Equipment.Id, s.Operator, T0);
+            block.StartOperation(routing, "OP10", s.Equipment, s.Operator, T0);
             block.CompleteOperation(routing, "OP10", T0.AddMinutes(1), []);
             db.SaveChanges();
         }
@@ -148,9 +149,9 @@ public class PersistenceTests(DatabaseFixture fixture)
         using (var db = fixture.CreateContext())
         {
             var block = db.WorkOrders.Single(w => w.Id == s.WorkOrder.Id).CreateEngineBlock(sn, "CAST-01");
-            block.StartOperation(s.Routing, "OP10", s.Equipment.Id, s.Operator, T0);
+            block.StartOperation(s.Routing, "OP10", s.Equipment, s.Operator, T0);
             block.CompleteOperation(s.Routing, "OP10", T0.AddMinutes(1), []);
-            block.StartOperation(s.Routing, "OP60", s.Equipment.Id, s.Operator, T0.AddMinutes(2));
+            block.StartOperation(s.Routing, "OP60", s.Equipment, s.Operator, T0.AddMinutes(2));
             block.CompleteOperation(s.Routing, "OP60", T0.AddMinutes(3),
                 [new ReportedValue("油道泄漏", 3.2m)]);
             block.Scrap(s.Inspector, T0.AddMinutes(10));
