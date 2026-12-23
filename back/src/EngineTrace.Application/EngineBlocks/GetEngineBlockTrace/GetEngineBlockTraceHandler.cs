@@ -1,4 +1,5 @@
 using EngineTrace.Application.Common;
+using EngineTrace.Application.Contracts;
 using EngineTrace.Domain;
 using EngineTrace.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -53,12 +54,12 @@ public class GetEngineBlockTraceHandler
                     Sequence: routingOp?.Sequence ?? int.MaxValue,
                     OperationCode: o.OperationCode,
                     OperationName: routingOp?.Name ?? "",
-                    RecordingMode: o.RecordingMode,
+                    RecordingMode: o.RecordingMode.ToContract(),
                     Equipment: ToDto(equipment[o.EquipmentId]),
                     Employee: ToDto(employees[o.EmployeeId]),
                     StartedAt: o.StartedAt,
                     EndedAt: o.EndedAt,
-                    Result: o.Result,
+                    Result: o.Result.ToContract(),
                     Parameters: OrderBySpec(o.Parameters, routingOp).Select(ToDto).ToList());
             })
             .OrderBy(o => o.Sequence)
@@ -67,7 +68,7 @@ public class GetEngineBlockTraceHandler
         return new EngineBlockTraceDto(
             SerialNumber: block.SerialNumber,
             CastingBatchNumber: block.CastingBatchNumber,
-            Status: block.Status,
+            Status: block.Status.ToContract(),
             WorkOrderNumber: workOrder.OrderNumber,
             ProductModel: workOrder.ProductModel,
             RoutingCode: routing.Code,
@@ -94,5 +95,6 @@ public class GetEngineBlockTraceHandler
     private static EmployeeDto ToDto(Employee e) => new(e.EmployeeNumber, e.GivenName, e.FamilyName);
 
     private static ParameterTraceDto ToDto(ProcessParameter p) =>
-        new(p.Name, p.Type, p.Value, p.TextValue, p.Unit, p.LowerLimit, p.UpperLimit, p.Result);
+        new(p.Name, p.Type.ToContract(), p.Value, p.TextValue, p.Unit,
+            p.LowerLimit, p.UpperLimit, p.Result.ToContract());
 }

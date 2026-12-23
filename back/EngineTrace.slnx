@@ -7,6 +7,7 @@
     </Folder>
     <Folder Name="/tests/">
         <Project Path="tests/EngineTrace.Application.Tests/EngineTrace.Application.Tests.csproj" />
+        <Project Path="tests/EngineTrace.Architecture.Tests/EngineTrace.Architecture.Tests.csproj" />
         <Project Path="tests/EngineTrace.Domain.Tests/EngineTrace.Domain.Tests.csproj" />
         <Project Path="tests/EngineTrace.Persistence.Tests/EngineTrace.Persistence.Tests.csproj" />
     </Folder>

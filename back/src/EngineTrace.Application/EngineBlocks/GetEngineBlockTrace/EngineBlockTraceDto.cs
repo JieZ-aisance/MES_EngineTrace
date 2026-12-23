@@ -1,4 +1,4 @@
-using EngineTrace.Domain;
+using EngineTrace.Application.Contracts;
 
 namespace EngineTrace.Application.EngineBlocks.GetEngineBlockTrace;
 

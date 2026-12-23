@@ -1,6 +1,8 @@
 using EngineTrace.Application.Common;
 using EngineTrace.Application.EngineBlocks.CompleteOperation;
 using EngineTrace.Domain;
+// 和 Domain 里的枚举同名：Handler 的命令和返回结果用的是 Application 的枚举，用别名区分
+using Contracts = EngineTrace.Application.Contracts;
 
 namespace EngineTrace.Application.Tests;
 
@@ -85,8 +87,8 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
 
         var result = await Handle(new CompleteOperationCommand(sn, " op60 ", endedAt, [Leak(1.5m)], null));
 
-        Assert.Equal(InspectionResult.OK, result.Result);
-        Assert.Equal(EngineBlockStatus.InProduction, result.BlockStatus);
+        Assert.Equal(Contracts.InspectionResult.OK, result.Result);
+        Assert.Equal(Contracts.EngineBlockStatus.InProduction, result.BlockStatus);
 
         var op60 = Load(sn).Operations.Single(o => o.OperationCode == "OP60");
         Assert.Equal(result.OperationRecordId, op60.Id);
@@ -104,8 +106,8 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
 
         var result = await Handle(new CompleteOperationCommand(sn, "OP60", null, [Leak(3.2m)], null));
 
-        Assert.Equal(InspectionResult.NG, result.Result);
-        Assert.Equal(EngineBlockStatus.OnHold, result.BlockStatus);
+        Assert.Equal(Contracts.InspectionResult.NG, result.Result);
+        Assert.Equal(Contracts.EngineBlockStatus.OnHold, result.BlockStatus);
         Assert.Equal(EngineBlockStatus.OnHold, Load(sn).Status);
     }
 
@@ -127,7 +129,7 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
         var result = await Handle(new CompleteOperationCommand(sn, "OP130", null,
             [new ParameterInput("缸孔 1 等级", TextValue: "b")], null));
 
-        Assert.Equal(InspectionResult.OK, result.Result);
+        Assert.Equal(Contracts.InspectionResult.OK, result.Result);
         var p = Assert.Single(Load(sn).Operations.Single(o => o.OperationCode == "OP130").Parameters);
         Assert.Equal("B", p.TextValue);
     }
@@ -137,9 +139,9 @@ public class CompleteOperationHandlerTests(DatabaseFixture fixture)
     {
         var sn = StartedBlock("OP170");
 
-        var result = await Handle(new CompleteOperationCommand(sn, "OP170", null, null, InspectionResult.NG));
+        var result = await Handle(new CompleteOperationCommand(sn, "OP170", null, null, Contracts.InspectionResult.NG));
 
-        Assert.Equal(InspectionResult.NG, result.Result);
+        Assert.Equal(Contracts.InspectionResult.NG, result.Result);
         Assert.Equal(EngineBlockStatus.OnHold, Load(sn).Status);
     }
 

@@ -3,8 +3,8 @@ using EngineTrace.Application.EngineBlocks.CreateEngineBlock;
 using EngineTrace.Application.EngineBlocks.GetEngineBlockTrace;
 using EngineTrace.Application.EngineBlocks.ReleaseEngineBlock;
 using EngineTrace.Application.EngineBlocks.ScrapEngineBlock;
+using EngineTrace.Application.Contracts;
 using EngineTrace.Application.EngineBlocks.StartOperation;
-using EngineTrace.Domain;
 
 namespace EngineTrace.Api.Endpoints;
 

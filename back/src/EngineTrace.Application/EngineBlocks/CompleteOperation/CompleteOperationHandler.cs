@@ -1,4 +1,5 @@
 using EngineTrace.Application.Common;
+using EngineTrace.Application.Contracts;
 using EngineTrace.Domain;
 using EngineTrace.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -36,7 +37,9 @@ public class CompleteOperationHandler
         var endedAt = ReportedTime.Resolve(command.EndedAt, _time, nameof(command.EndedAt));
 
         // 3. 业务规则交给领域：没在做这道工序、漏报、多报、类型不符等抛 DomainException（422）；NG 时缸体自动挂起
-        var record = block.CompleteOperation(routing, command.OperationCode, endedAt, values, command.ManualResult);
+        //    人工判定结果从 Application 的枚举转成领域枚举
+        var manualResult = command.ManualResult.ToDomain();
+        var record = block.CompleteOperation(routing, command.OperationCode, endedAt, values, manualResult);
 
         // 4. 保存：工序记录的完工信息、新参数、缸体状态，在同一个事务里提交
         try
@@ -51,6 +54,9 @@ public class CompleteOperationHandler
             throw new ConflictException($"缸体 {block.SerialNumber} 正被其他请求修改，请重试");
         }
 
-        return new CompleteOperationResult(record.Id, record.Result!.Value, block.Status);
+        return new CompleteOperationResult(
+            record.Id,
+            record.Result!.Value.ToContract(),
+            block.Status.ToContract());
     }
 }
