@@ -283,8 +283,9 @@ namespace EngineTrace.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_process_parameters");
 
-                    b.HasIndex("OperationRecordId")
-                        .HasDatabaseName("ix_process_parameters_operation_record_id");
+                    b.HasIndex("OperationRecordId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_process_parameters_operation_record_id_name");
 
                     b.ToTable("process_parameters", null, t =>
                         {

@@ -45,7 +45,9 @@ public class CompleteOperationHandler
         }
         catch (DbUpdateConcurrencyException)
         {
-            // 同一块缸体同时收到两个请求（如重复上报完工）：后保存的因为缸体行版本（xmin）变了而失败
+            // 同一块缸体同时收到两个请求（如设备重发完工）：后保存的因为缸体行版本（xmin）变了而失败，事务整体回滚
+            // 完工合格时缸体自己的列没变，是 EngineTraceDbContext.SaveChanges 把缸体一起标记为修改，xmin 才会被检查
+            // 不是同时到达、而是先后到达的重复完工，第二次会在领域层被拒绝（工序已完工 → 422）
             throw new ConflictException($"缸体 {block.SerialNumber} 正被其他请求修改，请重试");
         }
 
