@@ -4,6 +4,10 @@ namespace EngineTrace.Domain;
 // 值对象：没有自己的身份；创建后不可修改
 public sealed record RoutingOperation
 {
+    // 文本字段的最大长度：领域层据此校验（超长 → 400），Persistence 用同一个常量定义列长度，保证两边一致
+    public const int OperationCodeMaxLength = 20;
+    public const int NameMaxLength = 100;
+
     // 顺序号：决定工序先后，防跳序靠它
     public int Sequence { get; }
 
@@ -40,10 +44,10 @@ public sealed record RoutingOperation
             throw new ArgumentOutOfRangeException(nameof(sequence), sequence, "顺序号必须大于 0");
 
         Sequence = sequence;
-        OperationCode = OperationRecord.NormalizeCode(Guard.NotEmpty(operationCode, nameof(operationCode)));
-        Name = Guard.NotEmpty(name, nameof(name));
-        EquipmentType = Guard.Defined(equipmentType, nameof(equipmentType));
-        RecordingMode = Guard.Defined(recordingMode, nameof(recordingMode));
+        OperationCode = OperationRecord.NormalizeCode(Error.NotEmpty(operationCode, OperationCodeMaxLength, nameof(operationCode)));
+        Name = Error.NotEmpty(name, NameMaxLength, nameof(name));
+        EquipmentType = Error.Defined(equipmentType, nameof(equipmentType));
+        RecordingMode = Error.Defined(recordingMode, nameof(recordingMode));
 
         var specs = parameters?.ToList() ?? [];
         EnsureMatchesRecordingMode(specs);

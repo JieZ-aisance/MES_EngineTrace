@@ -11,6 +11,10 @@ namespace EngineTrace.Domain;
 // 值对象：没有自己的身份，字段都相同就是同一个规格；创建后不可修改
 public sealed record ParameterSpec
 {
+    // 文本字段的最大长度：领域层据此校验（超长 → 400），Persistence 用同一个常量定义列长度，保证两边一致
+    public const int NameMaxLength = 100;
+    public const int UnitMaxLength = 20;
+
     // 参数名称：完工时靠它和设备上报的值对上，同一道工序内不能重复（由 RoutingOperation 检查）
     public string Name { get; }
 
@@ -33,8 +37,8 @@ public sealed record ParameterSpec
         decimal? lowerLimit = null,
         decimal? upperLimit = null)
     {
-        Type = Guard.Defined(type, nameof(type));
-        Name = Guard.NotEmpty(name, nameof(name));
+        Type = Error.Defined(type, nameof(type));
+        Name = Error.NotEmpty(name, NameMaxLength, nameof(name));
 
         if (type.IsText())
         {
@@ -46,7 +50,7 @@ public sealed record ParameterSpec
         }
         else
         {
-            Unit = Guard.NotEmpty(unit!, nameof(unit));
+            Unit = Error.NotEmpty(unit!, UnitMaxLength, nameof(unit));
         }
 
         if (lowerLimit > upperLimit)

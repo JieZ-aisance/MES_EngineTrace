@@ -35,8 +35,8 @@ public class OperationRecord : Entity
 
         OperationCode = operation.OperationCode;
         RecordingMode = operation.RecordingMode;
-        EquipmentId = Guard.NotEmpty(equipmentId, nameof(equipmentId));
-        EmployeeId = Guard.NotEmpty(employeeId, nameof(employeeId));
+        EquipmentId = Error.NotEmpty(equipmentId, nameof(equipmentId));
+        EmployeeId = Error.NotEmpty(employeeId, nameof(employeeId));
         StartedAt = startedAt;
     }
 
@@ -58,9 +58,9 @@ public class OperationRecord : Entity
         if (IsCompleted)
             throw new DomainException($"工序 {OperationCode} 已完工，不能重复完工");
         if (endedAt < StartedAt)
-            throw new ValidationException($"完工时间 {endedAt} 不能早于开工时间 {StartedAt}");
+            throw new ValidationException(Error.Kind.InvalidTime, $"完工时间 {endedAt} 不能早于开工时间 {StartedAt}");
         if (manualResult is not null)
-            Guard.Defined(manualResult.Value, nameof(manualResult));
+            Error.Defined(manualResult.Value, nameof(manualResult));
 
         EnsureManualResult(manualResult);
         var parameters = MatchSpecs(operation, reported);

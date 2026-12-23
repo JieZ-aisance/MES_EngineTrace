@@ -2,6 +2,11 @@ namespace EngineTrace.Domain;
 
 public class Employee : Entity
 {
+    // 文本字段的最大长度：领域层据此校验（超长 → 400），Persistence 用同一个常量定义列长度，保证两边一致
+    public const int EmployeeNumberMaxLength = 50;
+    public const int GivenNameMaxLength = 100;
+    public const int FamilyNameMaxLength = 100;
+
     // 工号：Phase 1 不做登录，操作工开工完工时只填工号，履历里也按工号显示，创建后不可修改
     public string EmployeeNumber { get; private set; } = null!;
 
@@ -18,10 +23,10 @@ public class Employee : Entity
 
     public Employee(string employeeNumber, string givenName, string familyName, EmployeeRole role)
     {
-        EmployeeNumber = Guard.NotEmpty(employeeNumber, nameof(employeeNumber));
-        GivenName = Guard.NotEmpty(givenName, nameof(givenName));
-        FamilyName = Guard.NotEmpty(familyName, nameof(familyName));
-        Role = Guard.Defined(role, nameof(role));
+        EmployeeNumber = Error.NotEmpty(employeeNumber, EmployeeNumberMaxLength, nameof(employeeNumber));
+        GivenName = Error.NotEmpty(givenName, GivenNameMaxLength, nameof(givenName));
+        FamilyName = Error.NotEmpty(familyName, FamilyNameMaxLength, nameof(familyName));
+        Role = Error.Defined(role, nameof(role));
     }
 
     // F7：只有质检员能处置挂起件（判定报废），由 EngineBlock.Scrap 检查

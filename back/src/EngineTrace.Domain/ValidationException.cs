@@ -6,5 +6,11 @@ namespace EngineTrace.Domain;
 // ArgumentException 只留给"不该发生"的情况：空 Guid、null、主数据配置错误
 public class ValidationException : Exception
 {
-    public ValidationException(string message) : base(message) { }
+    // 非法输入的种类，见 Error.Kind
+    public Error.Kind Kind { get; }
+
+    public ValidationException(Error.Kind kind, string message) : base(message)
+    {
+        Kind = kind;
+    }
 }

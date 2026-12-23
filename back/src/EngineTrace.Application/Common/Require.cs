@@ -13,6 +13,6 @@ internal static class Require
         [NotNull] string? value, [CallerArgumentExpression(nameof(value))] string paramName = "")
     {
         if (string.IsNullOrWhiteSpace(value))
-            throw new ValidationException($"{paramName[(paramName.LastIndexOf('.') + 1)..]} 不能为空");
+            throw new ValidationException(Error.Kind.Empty, $"{paramName[(paramName.LastIndexOf('.') + 1)..]} 不能为空");
     }
 }

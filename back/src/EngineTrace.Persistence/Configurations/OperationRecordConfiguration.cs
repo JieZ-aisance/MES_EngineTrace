@@ -10,7 +10,7 @@ internal sealed class OperationRecordConfiguration : IEntityTypeConfiguration<Op
     {
         b.ToTable("operation_records");
 
-        b.Property(x => x.OperationCode).HasMaxLength(20);
+        b.Property(x => x.OperationCode).HasMaxLength(RoutingOperation.OperationCodeMaxLength);
         b.Property(x => x.RecordingMode);
         b.Property(x => x.Result);
 

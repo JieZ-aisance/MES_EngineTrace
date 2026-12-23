@@ -9,13 +9,13 @@ internal sealed class EngineBlockConfiguration : IEntityTypeConfiguration<Engine
     public void Configure(EntityTypeBuilder<EngineBlock> b)
     {
         // SN 全厂唯一：Application 层生成前会先查，这里是最后一道保险
-        b.Property(x => x.SerialNumber).HasMaxLength(50);
+        b.Property(x => x.SerialNumber).HasMaxLength(EngineBlock.SerialNumberMaxLength);
         b.HasIndex(x => x.SerialNumber).IsUnique();
 
-        b.Property(x => x.CastingBatchNumber).HasMaxLength(50);
+        b.Property(x => x.CastingBatchNumber).HasMaxLength(EngineBlock.CastingBatchNumberMaxLength);
         b.HasIndex(x => x.CastingBatchNumber);   // 按毛坯批次反查缸体（追溯常用）
 
-        b.Property(x => x.RackNumber).HasMaxLength(50);
+        b.Property(x => x.RackNumber).HasMaxLength(EngineBlock.RackNumberMaxLength);
         b.Property(x => x.Status);
 
         b.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Restrict);

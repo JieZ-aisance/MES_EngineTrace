@@ -5,6 +5,11 @@ namespace EngineTrace.Domain;
 // 文本例：OP130 "缸孔 1 等级" = "B"（只记录）
 public class ProcessParameter : Entity
 {
+    // 文本字段的最大长度：领域层据此校验（超长 → 400），Persistence 用同一个常量定义列长度，保证两边一致
+    public const int NameMaxLength = 100;
+    public const int UnitMaxLength = 20;
+    public const int TextValueMaxLength = 20;
+
     // 参数名称：同一道工序里可能有多个同类型参数（如 10 颗螺栓的扭矩），靠名称区分
     public string Name { get; private set; } = null!;
 
@@ -45,14 +50,14 @@ public class ProcessParameter : Entity
         decimal? lowerLimit = null,
         decimal? upperLimit = null)
     {
-        Type = Guard.Defined(type, nameof(type));
+        Type = Error.Defined(type, nameof(type));
         if (type.IsText())
             throw new ArgumentException($"{type} 用文本值上报，请使用文本参数的构造函数", nameof(type));
         if (lowerLimit > upperLimit)
             throw new ArgumentException($"下限 {lowerLimit} 不能大于上限 {upperLimit}");
 
-        Name = Guard.NotEmpty(name, nameof(name));
-        Unit = Guard.NotEmpty(unit, nameof(unit));
+        Name = Error.NotEmpty(name, NameMaxLength, nameof(name));
+        Unit = Error.NotEmpty(unit, UnitMaxLength, nameof(unit));
         Value = value;
         LowerLimit = lowerLimit;
         UpperLimit = upperLimit;
@@ -62,21 +67,21 @@ public class ProcessParameter : Entity
     // 文本参数：只记录不判定，如 OP130 缸孔等级
     public ProcessParameter(string name, ParameterType type, string textValue)
     {
-        Type = Guard.Defined(type, nameof(type));
+        Type = Error.Defined(type, nameof(type));
         if (!type.IsText())
             throw new ArgumentException($"{type} 用数值上报，请使用数值参数的构造函数", nameof(type));
 
-        Name = Guard.NotEmpty(name, nameof(name));
-        TextValue = NormalizeText(type, Guard.NotEmpty(textValue, nameof(textValue)));
+        Name = Error.NotEmpty(name, NameMaxLength, nameof(name));
+        TextValue = NormalizeText(type, Error.NotEmpty(textValue, TextValueMaxLength, nameof(textValue)));
     }
 
-    // 缸孔等级只能是字母，统一转大写："b " → "B"
+    // 缸孔等级是 1 个字母，统一转大写："b " → "B"
     private static string NormalizeText(ParameterType type, string text)
     {
         var upper = text.ToUpperInvariant();
 
-        if (type == ParameterType.BoreGrade && !upper.All(c => c is >= 'A' and <= 'Z'))
-            throw new ValidationException($"缸孔等级只能是字母，收到 \"{text}\"");
+        if (type == ParameterType.BoreGrade && upper is not [>= 'A' and <= 'Z'])
+            throw new ValidationException(Error.Kind.InvalidFormat, $"缸孔等级只能是 1 个字母，收到 \"{text}\"");
 
         return upper;
     }

@@ -8,11 +8,11 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
 {
     public void Configure(EntityTypeBuilder<Employee> b)
     {
-        b.Property(x => x.EmployeeNumber).HasMaxLength(50);
+        b.Property(x => x.EmployeeNumber).HasMaxLength(Employee.EmployeeNumberMaxLength);
         b.HasIndex(x => x.EmployeeNumber).IsUnique();
 
-        b.Property(x => x.GivenName).HasMaxLength(100);
-        b.Property(x => x.FamilyName).HasMaxLength(100);
+        b.Property(x => x.GivenName).HasMaxLength(Employee.GivenNameMaxLength);
+        b.Property(x => x.FamilyName).HasMaxLength(Employee.FamilyNameMaxLength);
         b.Property(x => x.Role);
     }
 }

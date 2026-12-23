@@ -4,6 +4,10 @@ namespace EngineTrace.Domain;
 // 聚合根：缸体只能通过工单生成，工单负责"生成的 SN 不超过计划数量"
 public class WorkOrder : Entity
 {
+    // 文本字段的最大长度：领域层据此校验（超长 → 400），Persistence 用同一个常量定义列长度，保证两边一致
+    public const int OrderNumberMaxLength = 50;
+    public const int ProductModelMaxLength = 50;
+
     // 工单号：来自 ERP 的业务编号，如 "WO-20261129-001"，创建后不可修改
     public string OrderNumber { get; private set; } = null!;
 
@@ -29,12 +33,12 @@ public class WorkOrder : Entity
     public WorkOrder(string orderNumber, string productModel, int plannedQuantity, Guid routingId)
     {
         if (plannedQuantity <= 0)
-            throw new ValidationException($"计划数量必须大于 0，收到 {plannedQuantity}");
+            throw new ValidationException(Error.Kind.OutOfRange, $"计划数量必须大于 0，收到 {plannedQuantity}");
 
-        OrderNumber = Guard.NotEmpty(orderNumber, nameof(orderNumber));
-        ProductModel = Guard.NotEmpty(productModel, nameof(productModel));
+        OrderNumber = Error.NotEmpty(orderNumber, OrderNumberMaxLength, nameof(orderNumber));
+        ProductModel = Error.NotEmpty(productModel, ProductModelMaxLength, nameof(productModel));
         PlannedQuantity = plannedQuantity;
-        RoutingId = Guard.NotEmpty(routingId, nameof(routingId));
+        RoutingId = Error.NotEmpty(routingId, nameof(routingId));
     }
 
     // F2：OP10 生成 SN，绑定毛坯批次。缸体的工单和路线都从这里来，不会和工单不一致

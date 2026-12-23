@@ -2,6 +2,11 @@ namespace EngineTrace.Domain;
 
 public class EngineBlock : Entity
 {
+    // 文本字段的最大长度：领域层据此校验（超长 → 400），Persistence 用同一个常量定义列长度，保证两边一致
+    public const int SerialNumberMaxLength = 50;
+    public const int CastingBatchNumberMaxLength = 50;
+    public const int RackNumberMaxLength = 50;
+
     // SN：OP10 激光打码生成，业务上的唯一标识，一旦生成不可修改
     public string SerialNumber { get; private set; } = null!;
 
@@ -37,10 +42,10 @@ public class EngineBlock : Entity
     //注意默认值因位置而异：类的成员（构造函数、方法、字段）不写是 private；顶层类不写是 internal。
     internal EngineBlock(string serialNumber, string castingBatchNumber, Guid workOrderId, Guid routingId)
     {
-        SerialNumber = Guard.NotEmpty(serialNumber, nameof(serialNumber));
-        CastingBatchNumber = Guard.NotEmpty(castingBatchNumber, nameof(castingBatchNumber));
-        WorkOrderId = Guard.NotEmpty(workOrderId, nameof(workOrderId));
-        RoutingId = Guard.NotEmpty(routingId, nameof(routingId));
+        SerialNumber = Error.NotEmpty(serialNumber, SerialNumberMaxLength, nameof(serialNumber));
+        CastingBatchNumber = Error.NotEmpty(castingBatchNumber, CastingBatchNumberMaxLength, nameof(castingBatchNumber));
+        WorkOrderId = Error.NotEmpty(workOrderId, nameof(workOrderId));
+        RoutingId = Error.NotEmpty(routingId, nameof(routingId));
         Status = EngineBlockStatus.InProduction;
     }
 
@@ -81,7 +86,7 @@ public class EngineBlock : Entity
         // R19：开工时间不能早于上一道工序的完工时间。完工时间由设备上报，时钟不准或报错会让履历的先后顺序颠倒
         var lastEndedAt = _operations.Max(o => o.EndedAt);
         if (lastEndedAt is not null && startedAt < lastEndedAt)
-            throw new ValidationException(
+            throw new ValidationException(Error.Kind.InvalidTime,
                 $"开工时间 {startedAt} 不能早于上一道工序的完工时间 {lastEndedAt}");
 
         // R18：设备类型必须和路线要求的一致。否则履历里记下的设备是错的，F9 追溯"在什么设备上做的"就不可信
@@ -163,7 +168,7 @@ public class EngineBlock : Entity
             throw new DomainException(
                 $"缸体 {SerialNumber} 的工序 {notPassed.OperationCode} 未合格完成，不能放行");
 
-        RackNumber = Guard.NotEmpty(rackNumber, nameof(rackNumber));
+        RackNumber = Error.NotEmpty(rackNumber, RackNumberMaxLength, nameof(rackNumber));
         Status = EngineBlockStatus.ReadyForAssembly;
     }
 

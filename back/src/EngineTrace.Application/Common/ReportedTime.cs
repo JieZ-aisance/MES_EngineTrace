@@ -16,7 +16,7 @@ internal static class ReportedTime
             return now;
 
         if (reported.Value > now + ClockTolerance)
-            throw new ValidationException(
+            throw new ValidationException(Error.Kind.InvalidTime,
                 $"{paramName} {reported.Value} 晚于服务器时间 {now}（容差 {ClockTolerance.TotalMinutes} 分钟），请检查设备时钟");
 
         return reported.Value;

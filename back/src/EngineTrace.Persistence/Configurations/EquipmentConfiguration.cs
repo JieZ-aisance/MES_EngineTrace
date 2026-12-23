@@ -8,10 +8,10 @@ internal sealed class EquipmentConfiguration : IEntityTypeConfiguration<Equipmen
 {
     public void Configure(EntityTypeBuilder<Equipment> b)
     {
-        b.Property(x => x.Code).HasMaxLength(50);
+        b.Property(x => x.Code).HasMaxLength(Equipment.CodeMaxLength);
         b.HasIndex(x => x.Code).IsUnique();
 
-        b.Property(x => x.Name).HasMaxLength(100);
+        b.Property(x => x.Name).HasMaxLength(Equipment.NameMaxLength);
         b.Property(x => x.Type);
     }
 }

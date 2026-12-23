@@ -8,10 +8,10 @@ internal sealed class RoutingConfiguration : IEntityTypeConfiguration<Routing>
 {
     public void Configure(EntityTypeBuilder<Routing> b)
     {
-        b.Property(x => x.Code).HasMaxLength(50);
+        b.Property(x => x.Code).HasMaxLength(Routing.CodeMaxLength);
         b.HasIndex(x => x.Code).IsUnique();
 
-        b.Property(x => x.Name).HasMaxLength(100);
+        b.Property(x => x.Name).HasMaxLength(Routing.NameMaxLength);
 
         // RoutingOperation 是值对象，没有自己的 Id：作为 Routing 的"从属类型"存在单独的表里，
         // 主键是 (routing_id, sequence)，随 Routing 一起读写
@@ -23,8 +23,8 @@ internal sealed class RoutingConfiguration : IEntityTypeConfiguration<Routing>
 
             // 顺序号是工艺定的（10、20、30…），不能让数据库自增
             o.Property(x => x.Sequence).ValueGeneratedNever();
-            o.Property(x => x.OperationCode).HasMaxLength(20);
-            o.Property(x => x.Name).HasMaxLength(100);
+            o.Property(x => x.OperationCode).HasMaxLength(RoutingOperation.OperationCodeMaxLength);
+            o.Property(x => x.Name).HasMaxLength(RoutingOperation.NameMaxLength);
             o.Property(x => x.EquipmentType);
             o.Property(x => x.RecordingMode);
 
@@ -38,9 +38,9 @@ internal sealed class RoutingConfiguration : IEntityTypeConfiguration<Routing>
                 p.WithOwner().HasForeignKey("RoutingId", "OperationSequence");
                 p.HasKey("RoutingId", "OperationSequence", nameof(ParameterSpec.Name));
 
-                p.Property(x => x.Name).HasMaxLength(100);
+                p.Property(x => x.Name).HasMaxLength(ParameterSpec.NameMaxLength);
                 p.Property(x => x.Type);
-                p.Property(x => x.Unit).HasMaxLength(20);
+                p.Property(x => x.Unit).HasMaxLength(ParameterSpec.UnitMaxLength);
                 p.Property(x => x.LowerLimit).HasPrecision(18, 6);
                 p.Property(x => x.UpperLimit).HasPrecision(18, 6);
             });

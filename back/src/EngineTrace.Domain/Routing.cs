@@ -4,6 +4,10 @@ namespace EngineTrace.Domain;
 // "工艺路线是数据，不是代码"：OP10–OP180 通过种子数据配置，代码里不写死任何 OP
 public class Routing : Entity
 {
+    // 文本字段的最大长度：领域层据此校验（超长 → 400），Persistence 用同一个常量定义列长度，保证两边一致
+    public const int CodeMaxLength = 50;
+    public const int NameMaxLength = 100;
+
     // 路线编号，如 "EB-HR10-V1"
     public string Code { get; private set; } = null!;
 
@@ -31,8 +35,8 @@ public class Routing : Entity
         if (sorted.Select(o => o.OperationCode).Distinct().Count() != sorted.Count)
             throw new ArgumentException("工序编号不能重复", nameof(operations));
 
-        Code = Guard.NotEmpty(code, nameof(code));
-        Name = Guard.NotEmpty(name, nameof(name));
+        Code = Error.NotEmpty(code, CodeMaxLength, nameof(code));
+        Name = Error.NotEmpty(name, NameMaxLength, nameof(name));
         _operations.AddRange(sorted);
     }
 

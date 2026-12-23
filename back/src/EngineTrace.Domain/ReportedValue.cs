@@ -11,11 +11,11 @@ public sealed record ReportedValue
 
     public ReportedValue(string name, decimal? value = null, string? textValue = null)
     {
-        Name = Guard.NotEmpty(name, nameof(name));
+        Name = Error.NotEmpty(name, ParameterSpec.NameMaxLength, nameof(name));
 
         // 格式问题（调用方传错），抛 ValidationException；和规格对不上（如该报文本却报了数值）由 OperationRecord 判断
         if ((value is null) == (textValue is null))
-            throw new ValidationException($"参数 {Name} 的数值和文本值必须填且只填一个");
+            throw new ValidationException(Error.Kind.InvalidFormat, $"参数 {Name} 的数值和文本值必须填且只填一个");
 
         Value = value;
         TextValue = textValue;
