@@ -4,6 +4,57 @@
 
 汽车动力总成部门是汽车生产主机厂的核心部门。本demo来模拟一个应用于汽车动力总成部门，发动机缸体缸盖铁铸毛坯件来料后，进行通过生产线进行精加工的过程中使用的Mes软件。
 
+## Quick start
+
+### 方式 1：在自己的电脑上试用
+
+需要先安装：[Docker](https://docs.docker.com/get-started/get-docker/)（Docker Compose 2.23.1 或更新的版本，用 `docker compose version` 查看）、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。下面的命令都在仓库根目录执行。
+
+1. 启动数据库
+
+   ```bash
+   cp .env.example .env
+   docker compose up -d
+   ```
+
+2. 启动后端 API（终端 1）。第一次启动会自动建表，并写入演示用的工艺路线、设备、人员和工单
+
+   ```bash
+   dotnet run --project back/src/EngineTrace.Api --launch-profile http
+   ```
+
+3. 启动前端（终端 2）
+
+   ```bash
+   dotnet run --project front/src/EngineTrace.Web --launch-profile http
+   ```
+
+4. 生成一块演示缸体：刚建好的数据库里没有缸体。用 Rider、Visual Studio 或 VS Code（安装 REST Client 插件）打开
+   `back/src/EngineTrace.Api/FullFlow.http`，按顺序执行全部请求，缸体 `SN-107` 会走完 OP10–OP180 并放行
+
+5. 在浏览器打开 http://localhost:5295 ，查询 `SN-107`
+
+停止：在两个终端里按 `Ctrl+C`，再执行 `docker compose down`（数据会保留）。
+
+### 方式 2：部署到虚拟机（模拟工厂内网）
+
+> 进行中：目前脚本只准备好虚拟机和 Ansible，安装数据库和应用的 playbook 还没有完成。
+
+需要先安装 [Multipass](https://canonical.com/multipass/install)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
+
+```bash
+deploy/vm/create-vms.sh    # 创建 3 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible；可以重复执行
+deploy/vm/delete-vms.sh    # 用完后永久删除这 3 台虚拟机
+```
+
+| 虚拟机        | 作用                          |
+|---------------|-------------------------------|
+| `mes-control` | 运行 Ansible，管理另外两台    |
+| `mes-app`     | Nginx + 前端 + API            |
+| `mes-db`      | PostgreSQL                    |
+
+已经有自己的 Linux 服务器时，不需要这一步，只要在 Ansible 清单里填服务器的 IP。
+
 ## 架构
 
 n-tier大单体后端架构 四层架构 backend/src/ ├── EngineTrace.Api/ → 引用 Application 使用minimal api，未使用user-controller

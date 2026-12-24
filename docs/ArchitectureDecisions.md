@@ -44,7 +44,7 @@ Preparation for the architecture
 - PostgreSQL 16 和 pgAdmin 用仓库根目录的 `docker-compose.yml` 运行：
   ```
   cp .env.example .env      # 第一次使用
-  docker compose up -d      # 启动；pgAdmin 在 http://localhost:5050，已预配好连接（docker/pgadmin/servers.json）
+  docker compose up -d      # 启动；pgAdmin 在 http://localhost:5050，已预配好连接（见 docker-compose.yml 末尾的 configs），不用输密码
   docker compose down       # 停止，数据保留
   docker compose down -v    # 停止并删除全部数据
   ```

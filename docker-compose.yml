@@ -4,6 +4,7 @@
 #   docker compose up -d      启动
 #   docker compose down       停止（数据保留在卷里）
 #   docker compose down -v    停止并删除全部数据（重新开始时用）
+# 需要 Docker Compose 2.23.1 或更新的版本（用到了 configs.content），用 docker compose version 查看
 
 name: engintrace
 
@@ -17,7 +18,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先复制 .env.example 为 .env}
       POSTGRES_DB: ${POSTGRES_DB:?请先复制 .env.example 为 .env}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"      # 本机端口:容器端口。API 和测试从本机连 localhost:5432
+      # 本机端口:容器端口。API 和测试从本机连 localhost:5432
+      # 127.0.0.1：只有本机能连，局域网里的其他电脑连不上（示例密码是公开的）
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data    # 数据存在命名卷里，删除容器不会丢数据
     healthcheck:
@@ -36,12 +39,16 @@ services:
       # 桌面模式：本地单人使用，打开就能用，不用登录
       PGADMIN_CONFIG_SERVER_MODE: "False"
       PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      # 给下面 configs 里的 PasswordExecCommand 读取，连接数据库时不用输入密码
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先复制 .env.example 为 .env}
     ports:
-      - "${PGADMIN_PORT:-5050}:80"         # 浏览器打开 http://localhost:5050
+      # 浏览器打开 http://localhost:5050。不用登录就能操作数据库，所以必须只限本机访问
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
     volumes:
       - pgadmin-data:/var/lib/pgadmin      # 保存 pgAdmin 自己的设置和记住的密码
-      # 预先配置好的连接，只在第一次启动（pgadmin-data 为空）时导入
-      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+    configs:
+      - source: pgadmin-servers            # 内容在文件末尾
+        target: /pgadmin4/servers.json
     depends_on:
       postgres:
         condition: service_healthy         # 等数据库健康检查通过后再启动
@@ -49,3 +56,23 @@ services:
 volumes:
   pgdata:
   pgadmin-data:
+
+# pgAdmin 预先配置好的数据库连接，打开就能用
+# 只在第一次启动（pgadmin-data 为空）时导入；之后改这里不会生效，要删除 pgadmin-data 卷重建
+configs:
+  pgadmin-servers:
+    content: |
+      {
+        "Servers": {
+          "1": {
+            "Name": "EngineTrace",
+            "Group": "Servers",
+            "Host": "postgres",
+            "Port": 5432,
+            "MaintenanceDB": "${POSTGRES_DB}",
+            "Username": "${POSTGRES_USER}",
+            "PasswordExecCommand": "printenv POSTGRES_PASSWORD",
+            "SSLMode": "prefer"
+          }
+        }
+      }
