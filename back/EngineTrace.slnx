@@ -4,6 +4,8 @@
         <Project Path="src/EngineTrace.Application/EngineTrace.Application.csproj" />
         <Project Path="src/EngineTrace.Domain/EngineTrace.Domain.csproj" />
         <Project Path="src/EngineTrace.Persistence/EngineTrace.Persistence.csproj" />
+        <Project Path="../front/src/EngineTrace.UI/EngineTrace.UI.csproj" />
+        <Project Path="../front/src/EngineTrace.Web/EngineTrace.Web.csproj" />
     </Folder>
     <Folder Name="/tests/">
         <Project Path="tests/EngineTrace.Application.Tests/EngineTrace.Application.Tests.csproj" />
@@ -11,6 +13,4 @@
         <Project Path="tests/EngineTrace.Domain.Tests/EngineTrace.Domain.Tests.csproj" />
         <Project Path="tests/EngineTrace.Persistence.Tests/EngineTrace.Persistence.Tests.csproj" />
     </Folder>
-    <Project Path="../front/src/EngineTrace.UI/EngineTrace.UI.csproj" />
-    <Project Path="../front/src/EngineTrace.Web/EngineTrace.Web.csproj" />
 </Solution>
