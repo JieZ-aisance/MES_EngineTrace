@@ -11,5 +11,6 @@
         <Project Path="tests/EngineTrace.Domain.Tests/EngineTrace.Domain.Tests.csproj" />
         <Project Path="tests/EngineTrace.Persistence.Tests/EngineTrace.Persistence.Tests.csproj" />
     </Folder>
-    <Project Path="../front/EngineTrace.Web/EngineTrace.Web.csproj" />
+    <Project Path="../front/src/EngineTrace.UI/EngineTrace.UI.csproj" />
+    <Project Path="../front/src/EngineTrace.Web/EngineTrace.Web.csproj" />
 </Solution>
