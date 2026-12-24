@@ -1,0 +1,18 @@
+---
+# 内部使用，不需要覆盖
+# 用应用自己的用户执行 SQL：建出来的表就属于它，也顺便验证了密码可用
+database_psql:
+  - psql
+  - --no-psqlrc
+  - --no-align
+  - --tuples-only
+  - --set=ON_ERROR_STOP=1   # 出错立即停止并返回失败；psql 默认会继续执行，还返回成功
+  - --host=127.0.0.1
+  - "--username={{ database_user }}"
+  - "--dbname={{ database_name }}"
+
+database_psql_environment:
+  PGPASSWORD: "{{ database_password }}"
+  PGCLIENTENCODING: UTF8
+
+database_count_migrations: 'SELECT count(*) FROM "__EFMigrationsHistory"'

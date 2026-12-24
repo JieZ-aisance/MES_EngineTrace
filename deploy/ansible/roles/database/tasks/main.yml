@@ -1,0 +1,131 @@
+---
+# ---------- 1. 安装 ----------
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - "postgresql-{{ database_postgresql_version }}"
+      - python3-psycopg2   # community.postgresql 模块靠它连接数据库
+      - acl                # Ansible 切换到 postgres 用户时需要
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300      # 新虚拟机可能正在自动更新，最多等 5 分钟
+
+# ---------- 2. 网络：只有应用服务器能连接数据库 ----------
+# PostgreSQL 默认只接受本机连接，要让它监听网卡
+- name: Listen on the network
+  ansible.builtin.copy:
+    dest: "/etc/postgresql/{{ database_postgresql_version }}/main/conf.d/enginetrace.conf"
+    content: |
+      # 由 Ansible 管理，不要手动修改
+      listen_addresses = '*'
+    owner: postgres
+    group: postgres
+    mode: "0644"
+  notify: Restart PostgreSQL
+
+# 第一道限制：PostgreSQL 自己的规则，决定谁可以用哪个用户登录哪个库
+- name: Allow the application server to log in
+  ansible.builtin.blockinfile:
+    path: "/etc/postgresql/{{ database_postgresql_version }}/main/pg_hba.conf"
+    marker: "# {mark} EngineTrace (Ansible)"
+    block: |
+      {% for host in groups['app'] %}
+      host {{ database_name }} {{ database_user }} {{ hostvars[host].ansible_host }}/32 scram-sha-256
+      {% endfor %}
+  notify: Reload PostgreSQL
+
+# 第二道限制：防火墙，其他机器连 5432 端口都连不上
+# 顺序很重要：必须先放行 SSH 再启用防火墙，否则 Ansible 会把自己关在外面
+- name: Allow SSH through the firewall
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+
+- name: Allow PostgreSQL only from the application server
+  community.general.ufw:
+    rule: allow
+    port: "5432"
+    proto: tcp
+    from_ip: "{{ hostvars[item].ansible_host }}"
+  loop: "{{ groups['app'] }}"
+
+- name: Enable the firewall and deny everything else
+  community.general.ufw:
+    state: enabled
+    default: deny
+    direction: incoming
+
+# handler 默认在最后才执行；后面的任务要连接数据库，所以在这里立即执行
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Make sure PostgreSQL is running and starts at boot
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+# ---------- 3. 用户和数据库 ----------
+- name: Create the database user
+  community.postgresql.postgresql_user:
+    name: "{{ database_user }}"
+    password: "{{ database_password }}"
+  become: true
+  become_user: postgres
+  no_log: true   # 不在屏幕上显示密码
+
+- name: Create the database
+  community.postgresql.postgresql_db:
+    name: "{{ database_name }}"
+    owner: "{{ database_user }}"
+    encoding: UTF8
+  become: true
+  become_user: postgres
+
+# ---------- 4. 建表和主数据 ----------
+- name: Create a directory for the SQL files
+  ansible.builtin.file:
+    path: /opt/enginetrace/sql
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# migrate.sql 是产物，要先在自己的电脑上运行 deploy/db/generate-migrations.sh 生成
+- name: Copy the SQL files
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../{{ item }}"
+    dest: /opt/enginetrace/sql/
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - artifacts/migrate.sql
+    - db/master-data.sql
+
+# 迁移前后各数一次已执行的迁移，数量变了才算 changed
+# 第一次部署时这张表还不存在，查询会失败，这是正常的；连接有问题时，下一个任务会报错
+- name: Count the migrations already applied
+  ansible.builtin.command:
+    argv: "{{ database_psql + ['--command', database_count_migrations] }}"
+  environment: "{{ database_psql_environment }}"
+  register: database_migrations_before
+  changed_when: false
+  failed_when: false
+
+- name: Run the migrations
+  ansible.builtin.command:
+    argv: "{{ database_psql + ['--file', '/opt/enginetrace/sql/migrate.sql', '--command', database_count_migrations] }}"
+  environment: "{{ database_psql_environment }}"
+  register: database_migrations_after
+  changed_when: database_migrations_after.stdout_lines[-1] != database_migrations_before.stdout
+
+# 只适合空库或用本文件写入过的库。库里有别的来源的同名工艺路线时，会报错并全部撤销，不会只写一半
+- name: Load the demo master data
+  ansible.builtin.command:
+    argv: "{{ database_psql + ['--file', '/opt/enginetrace/sql/master-data.sql'] }}"
+  environment: "{{ database_psql_environment }}"
+  register: database_master_data
+  changed_when: "'INSERT 0 1' in database_master_data.stdout"
+  when: database_load_demo_data

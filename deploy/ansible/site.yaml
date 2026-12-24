@@ -1,0 +1,8 @@
+---
+# 部署 EngineTrace。在 mes-control 的 ~/deploy/ansible 目录下执行：ansible-playbook site.yaml
+# 可以重复执行：已经是目标状态的任务显示 ok，不会改动
+- name: Install the database server
+  hosts: db
+  become: true
+  roles:
+    - database
