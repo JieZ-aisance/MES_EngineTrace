@@ -2,6 +2,17 @@ Preparation for the architecture
 
 ## 分层架构 N-tier
 
+### n-tier的依赖关系整理
+1. Domain是最基层，只知道自己的存在，不依赖任何其他层
+2. Persistence层负责读写数据库，依赖domain层，是代码C#通过框架EF core 和npgsql（驱动）和postgreSQL通信的层
+3. Application层是user case，依赖Persistence层和Domain层
+4. Api层依赖Application层
+5. 问题：1）为什么Domain层不是被Application层依赖，在后端c#代码层面对业务进行处理，是因为我们需要通过Persistence层传入数据库的参数么？
+6. 答案：存进数据库的是领域对象的数据，因为对象活在内存里，数据库存不了对象，只能存值。
+7. 再帮我简单复习一下驱动的概念:通用接口在上，具体协议在下，驱动负责翻译。
+
+
+
 ## 模块化单体，soa
 
 时代的大逼斗 介于微服务和单体之间
@@ -14,6 +25,7 @@ Preparation for the architecture
 ### 1， 代码耦合和解决方法
 1，代码耦合度过高可能是面向数据库编程和面向RPC编程引起的。可以通过领域服务，或者面向抽象接口解决。
 2，可拓展性：由内部逻辑的变化所导致的内部系统的改造程度；简单来说，就是业务逻辑发生变化后，代码改动越大，系统的可拓展性相对越低；反之亦然。
+
 ### 2，聚合根 Agregate
 1，聚合是对存在引用关系的一组对象的封装；
 2，目的：屏蔽掉内部对象之间复杂的关系，只对外暴露统一接口；
@@ -85,9 +97,9 @@ Handler 的固定步骤：按业务编号加载聚合 → 做需要查库的检�
 
 | 异常 | 状态码 | 含义 |
 |---|---|---|
-| `ValidationException` | 400 | 请求格式不对：空编号、数值和文本都填、上报时间晚于服务器时间等 |
+| `ValidationException` | 400 | 请求格式不对：空编号、超长（长度常量定义在各实体里，如 `EngineBlock.SerialNumberMaxLength`，和数据库列长度一致）、数值和文本都填、上报时间晚于服务器时间等 |
 | `NotFoundException` | 404 | 编号查不到：SN、工单号、工号、设备编号、路线编号 |
-| `ConflictException`、数据库唯一约束冲突 | 409 | 和已有数据冲突，或同时修改 |
+| `ConflictException` | 409 | 和已有数据冲突，或同时修改。数据库唯一约束冲突由 Handler 用 `IsUniqueViolation()` 判断后转成它，Api 不认识数据库错误码 |
 | `DomainException` | 422 | 格式没问题，但业务规则不允许（设备据此拒绝加工） |
 | 其他（包括 `ArgumentException`） | 500 | 程序 bug 或主数据配置错误，不把内部细节返回给调用方 |
 

@@ -1,0 +1,15 @@
+.card-et {
+    background: var(--et-surface);
+    border: 1px solid var(--et-border);
+    border-radius: var(--et-radius-xl);
+    padding: 1.25rem 1.4rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--et-shadow-card);
+}
+
+.card-title-et {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--et-navy);
+    margin-bottom: 0.9rem;
+}

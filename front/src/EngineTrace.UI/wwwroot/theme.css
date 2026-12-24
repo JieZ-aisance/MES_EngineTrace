@@ -1,0 +1,186 @@
+/* 全站外观的唯一来源，主前端和插件页面共用。想换风格（如工业风），先改下面这组变量。
+   字号和间距都用 rem：想整体放大或缩小，改 html 的 font-size 即可 */
+
+/* 配色：Docker 的品牌蓝作为主色，OK / NG / 挂起使用语义色，不用蓝色表示 */
+:root {
+    --et-blue: #1D63ED;          /* Docker 品牌蓝：顶栏、按钮、链接 */
+    --et-blue-hover: #1953C9;
+    --et-blue-active: #1645A6;
+    --et-blue-soft: #E5F2FC;     /* 浅蓝：表头、提示框底色 */
+    --et-blue-ring: rgba(29, 99, 237, 0.35);
+    --et-navy: #00084D;          /* Docker 深海军蓝：标题文字 */
+
+    --et-bg: #F3F6FB;
+    --et-surface: #FFFFFF;
+    --et-border: #DCE5F3;
+    --et-text: #0B1630;
+    --et-muted: #5A6A85;
+
+    --et-ok: #12805C;
+    --et-ok-soft: #E3F5EE;
+    --et-ng: #C9302C;
+    --et-ng-soft: #FDECEC;
+    --et-warn: #9A5800;
+    --et-warn-soft: #FFF3DF;
+
+    --et-row-hover: #F7FAFF;     /* 表格行悬停 */
+    --et-border-soft: #E9EEF7;   /* 子表的行分隔线 */
+
+    /* 圆角和阴影：全部改成 0 / none 就是直角、扁平的外观 */
+    --et-radius-sm: 0.4rem;
+    --et-radius-md: 0.5rem;
+    --et-radius-lg: 0.6rem;
+    --et-radius-xl: 0.75rem;
+    --et-radius-pill: 999px;
+    --bs-border-radius: 0.375rem;   /* Bootstrap 的按钮和输入框用这个 */
+    --et-shadow-card: 0 1px 2px rgba(0, 8, 77, 0.04);
+
+    --et-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html, body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    background: var(--et-bg);
+    color: var(--et-text);
+}
+
+a, .btn-link {
+    color: var(--et-blue);
+}
+
+.btn-et-primary {
+    color: #fff;
+    background-color: var(--et-blue);
+    border-color: var(--et-blue);
+    font-weight: 600;
+}
+
+    .btn-et-primary:hover {
+        color: #fff;
+        background-color: var(--et-blue-hover);
+        border-color: var(--et-blue-hover);
+    }
+
+    .btn-et-primary:active, .btn-et-primary:disabled {
+        color: #fff;
+        background-color: var(--et-blue-active);
+        border-color: var(--et-blue-active);
+    }
+
+    .btn-et-primary:disabled {
+        opacity: 0.55;
+    }
+
+.btn:focus-visible, .form-control:focus {
+    border-color: var(--et-blue);
+    box-shadow: 0 0 0 0.2rem var(--et-blue-ring);
+}
+
+.mono {
+    font-family: var(--et-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.muted {
+    color: var(--et-muted);
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+/* 单元格里主要内容下面的小字，如设备编号下面的设备名称 */
+.et-sub {
+    font-size: 0.78rem;
+    color: var(--et-muted);
+}
+
+/* 表格：外面包一层 .et-table-wrap，窄屏时可以横向滚动。
+   写成 CSS 类而不是组件：表头和行由页面自己写；等有了第二个列表页，再看要不要抽成组件 */
+.et-table-wrap {
+    overflow-x: auto;
+}
+
+.et-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+    .et-table > thead th {
+        background: var(--et-blue-soft);
+        color: var(--et-navy);
+        font-weight: 600;
+        font-size: 0.8rem;
+        text-align: left;
+        padding: 0.6rem 0.75rem;
+        white-space: nowrap;
+    }
+
+        .et-table > thead th:first-child { border-radius: var(--et-radius-md) 0 0 var(--et-radius-md); }
+        .et-table > thead th:last-child { border-radius: 0 var(--et-radius-md) var(--et-radius-md) 0; }
+
+    .et-table > tbody > tr:not(.et-nested-row) > td {
+        padding: 0.65rem 0.75rem;
+        border-top: 1px solid var(--et-border);
+        vertical-align: top;
+    }
+
+    .et-table > tbody > tr:not(.et-nested-row):hover > td {
+        background: var(--et-row-hover);
+    }
+
+    /* NG 的行：左侧红条 + 浅红底 */
+    .et-table > tbody > tr.is-ng:not(.et-nested-row) > td {
+        background: var(--et-ng-soft);
+    }
+
+        .et-table > tbody > tr.is-ng:not(.et-nested-row) > td:first-child {
+            box-shadow: inset 3px 0 0 var(--et-ng);
+        }
+
+    /* 挂在上一行下面、用来放子表的行 */
+    .et-table > tbody > tr.et-nested-row > td {
+        padding: 0 0.75rem 0.85rem;
+    }
+
+/* 子表 */
+.et-subtable {
+    width: 100%;
+    max-width: 52rem;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    background: var(--et-bg);
+    border-radius: var(--et-radius-md);
+    overflow: hidden;
+}
+
+    .et-subtable th {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--et-muted);
+        text-align: left;
+        padding: 0.45rem 0.75rem;
+        border-bottom: 1px solid var(--et-border);
+    }
+
+    .et-subtable td {
+        padding: 0.4rem 0.75rem;
+        border-top: 1px solid var(--et-border-soft);
+    }
+
+    .et-subtable .num {
+        text-align: right;
+    }
+
+    .et-subtable .value {
+        font-weight: 700;
+    }
+
+    .et-subtable tr.is-ng td {
+        background: var(--et-ng-soft);
+    }
+
+        .et-subtable tr.is-ng td.value {
+            color: var(--et-ng);
+        }

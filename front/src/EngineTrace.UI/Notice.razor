@@ -1,0 +1,14 @@
+@* 占一整行的提示：加载中（带转圈）、出错、操作提示 *@
+
+<div class="notice @Kind.ToString().ToLowerInvariant()" role="@(Kind == NoticeKind.Error ? "alert" : null)">
+    @if (Kind == NoticeKind.Loading)
+    {
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public NoticeKind Kind { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

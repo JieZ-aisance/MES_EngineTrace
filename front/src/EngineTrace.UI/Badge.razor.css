@@ -1,0 +1,26 @@
+.badge-et {
+    display: inline-block;
+    min-width: 3.2rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: var(--et-radius-pill);
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-align: center;
+    white-space: nowrap;
+}
+
+    .badge-et.large {
+        padding: 0.35rem 0.9rem;
+        font-size: 0.9rem;
+    }
+
+    .badge-et.ok { color: var(--et-ok); background: var(--et-ok-soft); }
+    .badge-et.ng { color: #fff; background: var(--et-ng); }
+    .badge-et.warn { color: var(--et-warn); background: var(--et-warn-soft); }
+    .badge-et.info { color: var(--et-blue); background: var(--et-blue-soft); }
+
+    .badge-et.none {
+        color: var(--et-muted);
+        background: transparent;
+        font-weight: 500;
+    }

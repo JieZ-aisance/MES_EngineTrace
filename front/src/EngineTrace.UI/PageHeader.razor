@@ -1,0 +1,12 @@
+@* 页面标题 + 一句说明，每个页面开头放一个 *@
+
+<h1 class="page-title">@Title</h1>
+@if (Subtitle is not null)
+{
+    <p class="page-subtitle">@Subtitle</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+}

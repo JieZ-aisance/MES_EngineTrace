@@ -1,0 +1,11 @@
+.page-title {
+    color: var(--et-navy);
+    font-size: 1.6rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.page-subtitle {
+    color: var(--et-muted);
+    margin-bottom: 1.25rem;
+}
