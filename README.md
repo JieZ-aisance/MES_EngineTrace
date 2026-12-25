@@ -60,6 +60,8 @@
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml'
    ```
 
+虚拟机的 IP 变化后（例如重建了虚拟机），要按顺序重跑第 1 步和第 3 步：第 1 步更新 Ansible 清单，第 3 步更新数据库的访问规则，并删除旧 IP 的防火墙规则。
+
 数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。
 
 用完后永久删除这 3 台虚拟机：`deploy/vm/delete-vms.sh`
@@ -70,7 +72,10 @@
 | `mes-app`     | Nginx + 前端 + API            |
 | `mes-db`      | PostgreSQL                    |
 
-已经有自己的 Linux 服务器时，不需要这一步，只要在 Ansible 清单里填服务器的 IP。
+已经有自己的服务器时，不需要第 1 步：在一台装了 Ansible 的电脑上，自己写一份清单（格式见 `deploy/vm/create-vms.sh` 里「生成 Ansible 清单」一段），执行 playbook 时用 `-i` 指定。要求：
+
+- 数据库服务器用 Ubuntu 24.04，并且**专门给 EngineTrace 使用**：playbook 会启用防火墙，只放行 SSH 和来自应用服务器的 5432 端口，同一台服务器上的其他服务会断开
+- SSH 不是 22 端口时，在清单里填 `ansible_port`，防火墙会放行这个端口
 
 ## 架构
 

@@ -39,7 +39,7 @@
 - name: Allow SSH through the firewall
   community.general.ufw:
     rule: allow
-    port: "22"
+    port: "{{ database_ssh_port }}"
     proto: tcp
 
 - name: Allow PostgreSQL only from the application server
@@ -49,6 +49,26 @@
     proto: tcp
     from_ip: "{{ hostvars[item].ansible_host }}"
   loop: "{{ groups['app'] }}"
+
+# 应用服务器换了 IP 后，旧 IP 的规则不会自己消失，要找出来删除
+- name: List the firewall rules
+  ansible.builtin.command:
+    cmd: ufw show added
+  register: database_firewall_rules
+  changed_when: false
+  check_mode: false   # 只读命令，--check 时也执行
+
+- name: Remove PostgreSQL access from old addresses
+  community.general.ufw:
+    delete: true
+    rule: allow
+    port: "5432"
+    proto: tcp
+    from_ip: "{{ item }}"
+  loop: >-
+    {{ database_firewall_rules.stdout
+       | regex_findall('ufw allow from (\S+) to any port 5432 proto tcp')
+       | difference(groups['app'] | map('extract', hostvars, 'ansible_host') | list) }}
 
 - name: Enable the firewall and deny everything else
   community.general.ufw:
@@ -65,6 +85,20 @@
     name: postgresql
     state: started
     enabled: true
+
+# 从应用服务器真正连一次。后面的任务都在数据库本机上连接，发现不了"只监听本机"或防火墙的问题
+- name: Check that the application server can reach PostgreSQL
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[inventory_hostname].ansible_host }}"
+    port: 5432
+    timeout: 15
+    msg: >-
+      {{ item }} 连不上 {{ inventory_hostname }} 的 5432 端口。
+      可能是配置改了但 PostgreSQL 没有重启：在 {{ inventory_hostname }} 上执行
+      sudo systemctl restart postgresql，再重新运行 playbook
+  delegate_to: "{{ item }}"
+  become: false
+  loop: "{{ groups['app'] }}"
 
 # ---------- 3. 用户和数据库 ----------
 - name: Create the database user
@@ -105,6 +139,7 @@
     - db/master-data.sql
 
 # 迁移前后各数一次已执行的迁移，数量变了才算 changed
+# 出错时 psql 可能没有输出，所以最后一行允许为空，这样最先看到的是 psql 自己的错误
 # 第一次部署时这张表还不存在，查询会失败，这是正常的；连接有问题时，下一个任务会报错
 - name: Count the migrations already applied
   ansible.builtin.command:
@@ -119,7 +154,7 @@
     argv: "{{ database_psql + ['--file', '/opt/enginetrace/sql/migrate.sql', '--command', database_count_migrations] }}"
   environment: "{{ database_psql_environment }}"
   register: database_migrations_after
-  changed_when: database_migrations_after.stdout_lines[-1] != database_migrations_before.stdout
+  changed_when: (database_migrations_after.stdout_lines | last | default('')) != database_migrations_before.stdout
 
 # 只适合空库或用本文件写入过的库。库里有别的来源的同名工艺路线时，会报错并全部撤销，不会只写一半
 - name: Load the demo master data
