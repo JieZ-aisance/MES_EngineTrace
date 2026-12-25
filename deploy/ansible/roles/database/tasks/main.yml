@@ -20,7 +20,7 @@
       listen_addresses = '*'
     owner: postgres
     group: postgres
-    mode: "0644"
+    mode: "0640"
   notify: Restart PostgreSQL
 
 # 第一道限制：PostgreSQL 自己的规则，决定谁可以用哪个用户登录哪个库
@@ -90,7 +90,7 @@
     state: directory
     owner: root
     group: root
-    mode: "0755"
+    mode: "0750"
 
 # migrate.sql 是产物，要先在自己的电脑上运行 deploy/db/generate-migrations.sh 生成
 - name: Copy the SQL files
@@ -99,7 +99,7 @@
     dest: /opt/enginetrace/sql/
     owner: root
     group: root
-    mode: "0644"
+    mode: "0640"
   loop:
     - artifacts/migrate.sql
     - db/master-data.sql

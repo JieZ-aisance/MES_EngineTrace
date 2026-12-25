@@ -38,14 +38,31 @@
 
 ### 方式 2：部署到虚拟机（模拟工厂内网）
 
-> 进行中：目前脚本只准备好虚拟机和 Ansible，安装数据库和应用的 playbook 还没有完成。
+> 进行中：目前会装好虚拟机和数据库；安装 API、前端和 Nginx 的部分还没有完成，所以还打不开页面。
 
-需要先安装 [Multipass](https://canonical.com/multipass/install)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
+需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
 
-```bash
-deploy/vm/create-vms.sh    # 创建 3 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible；可以重复执行
-deploy/vm/delete-vms.sh    # 用完后永久删除这 3 台虚拟机
-```
+1. 创建 3 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
+
+   ```bash
+   deploy/vm/create-vms.sh
+   ```
+
+2. 生成建表脚本 `deploy/artifacts/migrate.sql`
+
+   ```bash
+   deploy/db/generate-migrations.sh
+   ```
+
+3. 在 `mes-control` 上执行 playbook（可以重复执行）
+
+   ```bash
+   multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml'
+   ```
+
+数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。
+
+用完后永久删除这 3 台虚拟机：`deploy/vm/delete-vms.sh`
 
 | 虚拟机        | 作用                          |
 |---------------|-------------------------------|
