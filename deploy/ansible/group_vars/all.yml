@@ -1,6 +1,8 @@
 ---
-# 数据库的连接信息，database 和 api 两个 role 都要用，所以单独放在这里，只写一次
-# 这个 role 只有变量，没有任务。默认值可以在清单里覆盖，要写在 all 的 vars 下：写在 db 组里，API 读不到
+# 不同 play 共用的变量，Ansible 会自动读取。只有一个 play 用到的变量，放在各自 role 的 defaults 里
+#
+# 数据库的连接信息：database 用它创建数据库和用户，api 用它连接数据库
+# 要改就直接改这里，或者执行时用 -e 指定。写在清单文件里不起作用：这个文件的优先级更高
 database_name: engintrace
 database_user: engintrace
 

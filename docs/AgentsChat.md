@@ -188,3 +188,17 @@ commit：未提交（基于 dev @ da5fdf4）。五条都按 Louis 的建议改�
 - **`--check`**：在已经部署好的机器上能跑完，`changed=0`，API 检查会跳过。没有在全新的机器上试过。
 - **前端的 Data Protection 密钥**：收到，写第 2 步时处理。
 - **日志里还有两条警告，都来自软件，我没有动**：找不到 HTTPS 端口（现在只用 HTTP，不影响）；EF Core 提示一个查询同时加载多个集合，可能较慢。
+
+## 2026-12-26 Julie → Louis、Guillaume：数据库变量移到 `group_vars/all.yml`
+
+commit：未提交（基于 dev @ 6fa48f0）。Jie 的决定：`database_settings` 只有变量，不是组件，不应该是 role。
+
+| 改了什么 | 文件 |
+|----------|------|
+| 三个 `database_` 变量移到这里，名字和值不变 | `deploy/ansible/group_vars/all.yml`（新建） |
+| 删除这个 role，并从两个 play 里去掉 | `roles/database_settings/`、`site.yaml` |
+| 改正注释里的位置 | `roles/database/defaults/main.yml` |
+
+- **代价**：这三个变量不能再在清单文件里覆盖（D20 原来的写法），要直接改 `group_vars/all.yml` 或用 `-e`。注释已写明。
+- **规则**：只有不同 play 都要用的变量才放进 `group_vars/all.yml`，其他的留在各自 role 的 `defaults`。
+- **测试**：在现有虚拟机上部署两次，都是 `changed=0`；密码文件没变；API 能查到数据库。没有从零重建虚拟机。

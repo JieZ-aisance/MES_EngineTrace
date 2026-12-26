@@ -1,5 +1,5 @@
 ---
-# 默认值，可以在清单里覆盖。数据库名、用户和密码在 database_settings 里
+# 默认值，可以在清单里覆盖。数据库名、用户和密码在 group_vars/all.yml 里
 database_postgresql_version: 16   # 和 docker-compose.yml 的版本一致
 
 # 防火墙放行的 SSH 端口，默认和清单里 Ansible 连接用的端口相同

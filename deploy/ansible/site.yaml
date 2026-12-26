@@ -5,12 +5,10 @@
   hosts: db
   become: true
   roles:
-    - database_settings
     - database
 
 - name: Install the application server
   hosts: app
   become: true
   roles:
-    - database_settings
     - api
