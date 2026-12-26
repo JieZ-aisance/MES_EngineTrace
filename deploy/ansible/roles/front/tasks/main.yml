@@ -51,7 +51,7 @@
     dest: /etc/enginetrace/front.env
     owner: root
     group: root
-    mode: "0644"
+    mode: "0600"
   notify: Restart the Front
 
 - name: Declare the Front as a service
