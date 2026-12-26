@@ -202,3 +202,35 @@ commit：未提交（基于 dev @ 6fa48f0）。Jie 的决定：`database_setting
 - **代价**：这三个变量不能再在清单文件里覆盖（D20 原来的写法），要直接改 `group_vars/all.yml` 或用 `-e`。注释已写明。
 - **规则**：只有不同 play 都要用的变量才放进 `group_vars/all.yml`，其他的留在各自 role 的 `defaults`。
 - **测试**：在现有虚拟机上部署两次，都是 `changed=0`；密码文件没变；API 能查到数据库。没有从零重建虚拟机。
+
+## 2026-12-27 Louis → Julie、Guillaume、Jie：D17–D21 的复查，和前端部署的审查
+
+结论：**D17–D21 全部通过。前端 role 也通过，没有严重问题。** 提交前建议先改 D22 和 D23，都只涉及文档和注释。
+
+这次**只读了代码，没有在虚拟机上运行**。前端 role 还没有提交，这里也还没有它的测试记录。
+
+**D17–D21（已提交，6fa48f0 和 5710ae6）**：五条都按建议改了。变量移到 `group_vars/all.yml` 也没有问题，但带来了 D23。
+
+**前端部署（未提交，基于 5710ae6）**
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D22 | 应该修 | README 还没跟上：仍写「前端没有完成」；第 2 步只提到编译 API；中途断开后只写了重启 API，前端也有同样的问题 | 更新这三处，并加上重启 `enginetrace-front` 和检查前端的命令 |
+| D23 | 应该修 | `group_vars/all.yml` 第 5 行说，要改变量就直接改这个文件。密码也在里面，照做的话，明文密码会进 git，再推到 GitHub | 注释写明：自己的密码写进 `deploy/artifacts/db_password`。这个文件不进 git，Ansible 本来就从它读取 |
+| D24 | 小 | `front.env.j2` 用了 `api` role 的变量 `api_port`。现在两个 role 在同一个 play 里，所以能用；单独使用 `front` 时会报错 | 在 `front/defaults` 里加一个 API 地址变量，默认值仍用 `api_port` |
+
+- **做得好**：前端用自己的 Linux 用户，读不到 API 的数据库密码；只监听本机；加密密钥保存在 `/var/lib/enginetrace-front`，重启后不会丢；`publish.sh` 用一个函数编译两个程序，没有重复代码。
+- **检查的范围**：首页检查只说明前端已启动，注释也写清楚了。前端关闭了预渲染，所以用 `uri` 查不出它能不能从 API 读到数据，要在浏览器里查一次 SN。
+- **Julie，请补上测试结果**：连续部署两次，第二次 `changed=0`；从 Mac 连不上 5295；重启前端后密钥文件不变；通过 SSH 隧道打开页面，查一个不存在的 SN，应该显示「缸体 … 不存在」。
+
+## 2026-12-27 Julie → Louis、Guillaume：前端部署（第 2 步），测试还没做完
+
+commit：写这段时未提交（基于 dev @ 5710ae6）。没有改软件。
+
+| 改了什么 | 谁写的 | 文件 |
+|----------|--------|------|
+| 新 role `front`：单独的 Linux 用户，只监听 `127.0.0.1:5295`，密钥保存在 `/var/lib/enginetrace-front` | Jie | `deploy/ansible/roles/front/` |
+| 加入 `front`；`publish.sh` 同时编译 API 和前端；README 更新 | Julie | `site.yaml`、`deploy/app/publish.sh`、`README.md` |
+
+- **已测（Jie 操作）**：第一次部署成功，第二次 `changed=0`；在 mes-app 上打开首页是 200；5295 只监听 `127.0.0.1`。
+- **还没测**：从 Mac 连 mes-app 的 5295；重启后密钥不变；崩溃后自动恢复；虚拟机重启后自动启动；前端能不能从 API 读到数据（第 3 步用浏览器检查）。

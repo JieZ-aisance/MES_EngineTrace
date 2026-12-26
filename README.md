@@ -38,7 +38,7 @@
 
 ### 方式 2：部署到虚拟机（模拟工厂内网）
 
-> 进行中：目前会装好虚拟机、数据库和 API；安装前端和 Nginx 的部分还没有完成，所以还打不开页面。
+> 进行中：目前会装好虚拟机、数据库、API 和前端；Nginx 还没有完成，所以还不能从自己的电脑打开页面。
 
 需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
 
@@ -48,7 +48,7 @@
    deploy/vm/create-vms.sh
    ```
 
-2. 准备发布：生成建表脚本，并编译 API，结果都放在 `deploy/artifacts/`。每次发布新版本都要重新运行
+2. 准备发布：生成建表脚本，并编译 API 和前端，结果都放在 `deploy/artifacts/`。每次发布新版本都要重新运行
 
    ```bash
    deploy/app/publish.sh
@@ -70,10 +70,16 @@ API 只监听 `mes-app` 本机，从外面连不到。检查它是否正常（�
 multipass exec mes-app -- curl -s http://127.0.0.1:5054/engine-blocks/TEST/trace
 ```
 
-部署中途断开（例如按了 `Ctrl+C` 或断网）时，先重新执行第 3 步，再手动重启一次 API。否则新程序可能已经复制过去，运行的却还是旧版本：
+前端也只监听 `mes-app` 本机。检查首页能不能打开（应该显示 `200`）：
 
 ```bash
-multipass exec mes-app -- sudo systemctl restart enginetrace-api
+multipass exec mes-app -- curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5295/
+```
+
+部署中途断开（例如按了 `Ctrl+C` 或断网）时，先重新执行第 3 步，再手动重启一次 API 和前端。否则新程序可能已经复制过去，运行的却还是旧版本：
+
+```bash
+multipass exec mes-app -- sudo systemctl restart enginetrace-api enginetrace-front
 ```
 
 数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。

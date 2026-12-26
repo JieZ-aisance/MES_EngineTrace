@@ -1,0 +1,6 @@
+---
+# 默认值，可以在清单里覆盖
+front_dotnet_version: "10.0"   # 和 EngineTrace.Web.csproj 的 TargetFramework 一致
+front_port: 5295               # 只监听本机，外面连不到。必须有程序先监听，别人才能连上否则是 connection refused.同一个程序，既能监听，又能连接
+front_system_user: enginetrace_front # 运行 web 的 Linux 用户，和数据库用户无关
+front_factory_time_zone: Europe/Paris   # 工厂的时区，页面按它显示时间
