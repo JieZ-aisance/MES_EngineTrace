@@ -1,0 +1,12 @@
+---
+# 数据库的连接信息，database 和 api 两个 role 都要用，所以单独放在这里，只写一次
+# 这个 role 只有变量，没有任务。默认值可以在清单里覆盖，要写在 all 的 vars 下：写在 db 组里，API 读不到
+database_name: engintrace
+database_user: engintrace
+
+# 随机密码：第一次执行时生成，保存在 control 的这个文件里；以后每次都读取同一个文件
+# deploy/artifacts/ 不进 git。文件删除后再执行，会换成新密码
+# 自己指定密码时，只用字母和数字：; " \ 等符号会破坏 API 的连接字符串
+database_password: >-
+  {{ lookup('ansible.builtin.password', playbook_dir ~ '/../artifacts/db_password',
+            length=32, chars=['ascii_letters', 'digits']) }}

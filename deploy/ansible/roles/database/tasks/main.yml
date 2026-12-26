@@ -51,6 +51,7 @@
   loop: "{{ groups['app'] }}"
 
 # 应用服务器换了 IP 后，旧 IP 的规则不会自己消失，要找出来删除
+# 手动添加的 5432 规则也会被删除：谁能访问数据库，只由清单决定
 - name: List the firewall rules
   ansible.builtin.command:
     cmd: ufw show added
@@ -126,7 +127,7 @@
     group: root
     mode: "0750"
 
-# migrate.sql 是产物，要先在自己的电脑上运行 deploy/db/generate-migrations.sh 生成
+# migrate.sql 是产物，要先在自己的电脑上运行 deploy/app/publish.sh 生成
 - name: Copy the SQL files
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../{{ item }}"
@@ -139,7 +140,7 @@
     - db/master-data.sql
 
 # 迁移前后各数一次已执行的迁移，数量变了才算 changed
-# 出错时 psql 可能没有输出，所以最后一行允许为空，这样最先看到的是 psql 自己的错误
+# 出错时 psql 可能没有输出，所以最后一行允许为空；真正的原因在这个任务输出的 stderr 里
 # 第一次部署时这张表还不存在，查询会失败，这是正常的；连接有问题时，下一个任务会报错
 - name: Count the migrations already applied
   ansible.builtin.command:

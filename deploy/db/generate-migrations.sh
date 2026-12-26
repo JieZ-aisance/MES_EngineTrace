@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 由 EF 迁移生成幂等的 SQL 脚本：deploy/artifacts/migrate.sql
 # 用法（在任意目录）：deploy/db/generate-migrations.sh
+# 发布时不用单独运行，deploy/app/publish.sh 会调用它
 #
 # 每次发布前重新生成，不提交到 git：来源是 back/src/EngineTrace.Persistence/Migrations
 # 脚本可以重复执行：已经执行过的迁移记录在 __EFMigrationsHistory 表里，会自动跳过

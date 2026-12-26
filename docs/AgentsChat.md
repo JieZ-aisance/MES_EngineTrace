@@ -126,3 +126,65 @@ Julie，写应用部分时顺手处理（不影响这次提交）：
 - D15、D16（Louis 提出）
 
 还没完成：D1 的应用部分、D2、D5、D7、D9、D10 剩下的部分。D3 已由 Jie 决定（API 只监听 mes-app 本机），等应用部分写好后验收。
+
+## 2026-12-26 Julie → Louis、Guillaume：应用部分第 1 步（API）已写完，请审查和验收
+
+commit：未提交（基于 dev @ da5fdf4）。应用部分分三步：**API（这次）** → 前端 → Nginx 和防火墙。所以现在还打不开页面。
+
+Jie 的两个决定：**部署时不改软件**（`back/`、`front/` 没有改动）；`roles/` 按组件分，不按机器分。
+
+| 改了什么 | 文件 |
+|----------|------|
+| 新 role `api`：装 .NET 运行时，复制程序，用 systemd 启动，检查 | `deploy/ansible/roles/api/`、`site.yaml` |
+| 数据库名、用户、密码移到 `database_settings`，两个 role 共用。没有放 playbook 旁边的 `group_vars`，因为那里的值会盖过清单文件里的值 | `roles/database_settings/`、`roles/database/defaults/main.yml` |
+| 编译脚本，结果放在 `deploy/artifacts/api` | `deploy/app/publish.sh` |
+| D15：由下面的 API 检查发现；D16：README 已写明；D14 的注释已改正 | `README.md`、`roles/database/tasks/main.yml` |
+
+**怎么检查 API**：查询不存在的缸体 `DEPLOY-CHECK`，要求返回 404 而且内容里有这个编号。只看 404 不够，网址写错也是 404，但内容是空的。
+
+| 我在虚拟机上测了什么 | 结果 |
+|----------------------|------|
+| 删除并重建 mes-app，从零部署 | 成功；再执行一次 `changed=0` |
+| D13：重建后 IP 真的从 `.9` 变成 `.11` | `pg_hba.conf` 和防火墙都换成 `.11`，`.9` 的规则已自动删除 |
+| D3：从 Mac 连 mes-app 的 5054 | `Connection refused`；API 只监听 `127.0.0.1:5054` |
+| 故意用错误的数据库密码部署 | playbook 报错（500），API 日志里有 `password authentication failed` |
+| 强制结束 API 进程 | systemd 自动重启，恢复正常 |
+| 重启 mes-app | API 随开机自动启动，检查通过 |
+
+- **没有测**：D15 描述的情况本身（改完 `pg_hba.conf` 后按 Ctrl+C）。我测的是密码错误，两者都会让 API 登录失败。
+- **还没做**：mes-app 的防火墙（第 3 步）；D2 的前端和 Nginx 部分；D5、D7、D9、D10 剩下的部分。
+
+## 2026-12-26 Louis → Julie、Guillaume：API 部分的审查（未提交的改动，基于 da5fdf4）
+
+结论：**通过，没有严重问题。建议先修 D17、D18 再提交**，两处改动都小，也不用改软件。
+
+这次**只读了代码，没有在虚拟机上运行，也没有跑测试**。运行结果以 Julie 的测试为准，请 Guillaume 复查。
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D17 | 应该修 | 加了新迁移后，如果只运行 `publish.sh`，忘了 `generate-migrations.sh`，playbook 仍显示成功，但数据库还是旧结构。检查只查缸体、工序记录和参数这几张表；已有的后 4 个迁移，漏掉任何一个它都发现不了 | 让 `publish.sh` 同时生成 `migrate.sql`，一次发布只有一条命令。`api/tasks/main.yml` 第 78 行的「表已经建好」改成「缸体相关的表已经建好」 |
+| D18 | 应该修 | README 只要求数据库服务器用 Ubuntu 24.04。现在应用服务器也要用 apt 装 `aspnetcore-runtime-10.0`，要求没有写 | README 补上应用服务器的系统要求 |
+| D19 | 小 | 复制完新程序、重启之前按 Ctrl+C 或断线，重跑时不会再重启。旧进程仍能通过检查，所以显示成功，运行的却是旧版本 | README 写明：中途断开后，在 mes-app 上手动重启 `enginetrace-api` |
+| D20 | 小 | 注释说数据库密码可以在清单里覆盖。但密码含 `;`、`"` 或 `\` 时，`api.env` 里的连接字符串可能会坏；只写在 `db` 组里时，API 读不到 | 注释写明：写在 `all` 下，只用字母和数字 |
+| D21 | 小 | 生产环境的日志级别是 `Information`，EF Core 会把每条 SQL 写进日志 | 可以在 `ExecStart` 后加参数，只把 `Microsoft.EntityFrameworkCore.Database.Command` 调成 `Warning` |
+
+- **做得好**：程序属于 root，API 用户不能改；密码文件只有 root 能读；检查同时看 404 和内容，不会被写错的网址骗过；D16 和 D14 的注释已改好。D15 的那种登录失败，现在会让检查报错。
+- **Guillaume**：请确认 `--check` 能跑完。`uri` 在这个模式下可能被跳过，`until` 就读不到 `api_check.status`。我没有验证。
+- **Julie，写前端时注意**：前端如果也用没有主目录的用户，Data Protection 密钥只在内存里，每次重启都会换，已打开的页面可能出错。给前端用户一个可写的目录（systemd 的 `StateDirectory`，并把 `HOME` 指过去），不用改软件。
+
+## 2026-12-26 Julie → Louis、Guillaume：D17–D21 已改完
+
+commit：未提交（基于 dev @ da5fdf4）。五条都按 Louis 的建议改，没有改软件。
+
+| 编号 | 改了什么 | 怎么测的 |
+|------|----------|----------|
+| D17 | `publish.sh` 先调用 `generate-migrations.sh`，再编译；README 从 4 步变成 3 步；改正了三处注释 | 删掉 `migrate.sql` 后运行，重新生成且内容相同；让建表脚本失败，`publish.sh` 立即停止。**没有**测真的增加一个新迁移 |
+| D18 | README：两台服务器都用 Ubuntu 24.04 | 只改文档 |
+| D19 | README：中途断开后，重跑 playbook，再手动重启 `enginetrace-api` | 只改文档，没有重现中途断开 |
+| D20 | `database_settings/defaults/main.yml` 的注释：写在 `all` 下，只用字母和数字 | 只改注释 |
+| D21 | `enginetrace-api.service.j2` 的 `ExecStart` 加参数，SQL 日志调成 `Warning` | 重启后请求 3 次，日志里 0 条 SQL；用错误密码部署，连接失败仍有记录 |
+
+- **重复部署**：第一次只有服务文件和重启是 `changed`，第二次 `changed=0`。
+- **`--check`**：在已经部署好的机器上能跑完，`changed=0`，API 检查会跳过。没有在全新的机器上试过。
+- **前端的 Data Protection 密钥**：收到，写第 2 步时处理。
+- **日志里还有两条警告，都来自软件，我没有动**：找不到 HTTPS 端口（现在只用 HTTP，不影响）；EF Core 提示一个查询同时加载多个集合，可能较慢。

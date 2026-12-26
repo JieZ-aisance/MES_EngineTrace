@@ -1,18 +1,10 @@
 ---
-# 默认值，可以在清单或 group_vars 里覆盖
+# 默认值，可以在清单里覆盖。数据库名、用户和密码在 database_settings 里
 database_postgresql_version: 16   # 和 docker-compose.yml 的版本一致
-database_name: engintrace
-database_user: engintrace
 
 # 防火墙放行的 SSH 端口，默认和清单里 Ansible 连接用的端口相同
 # 只有经过端口转发、两边端口不同时才需要覆盖：填服务器上 sshd 真正监听的端口
 database_ssh_port: "{{ ansible_port | default(22) }}"
-
-# 随机密码：第一次执行时生成，保存在 control 的这个文件里；以后每次都读取同一个文件
-# deploy/artifacts/ 不进 git。文件删除后再执行，会换成新密码
-database_password: >-
-  {{ lookup('ansible.builtin.password', playbook_dir ~ '/../artifacts/db_password',
-            length=32, chars=['ascii_letters', 'digits']) }}
 
 # 是否写入演示用的主数据。正式工厂改成 false，录入自己的主数据
 database_load_demo_data: true

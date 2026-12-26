@@ -38,7 +38,7 @@
 
 ### 方式 2：部署到虚拟机（模拟工厂内网）
 
-> 进行中：目前会装好虚拟机和数据库；安装 API、前端和 Nginx 的部分还没有完成，所以还打不开页面。
+> 进行中：目前会装好虚拟机、数据库和 API；安装前端和 Nginx 的部分还没有完成，所以还打不开页面。
 
 需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
 
@@ -48,10 +48,10 @@
    deploy/vm/create-vms.sh
    ```
 
-2. 生成建表脚本 `deploy/artifacts/migrate.sql`
+2. 准备发布：生成建表脚本，并编译 API，结果都放在 `deploy/artifacts/`。每次发布新版本都要重新运行
 
    ```bash
-   deploy/db/generate-migrations.sh
+   deploy/app/publish.sh
    ```
 
 3. 在 `mes-control` 上执行 playbook（可以重复执行）
@@ -61,6 +61,20 @@
    ```
 
 虚拟机的 IP 变化后（例如重建了虚拟机），要按顺序重跑第 1 步和第 3 步：第 1 步更新 Ansible 清单，第 3 步更新数据库的访问规则，并删除旧 IP 的防火墙规则。
+
+谁能访问数据库的 5432 端口，只由 Ansible 清单决定：手动加的防火墙规则，下次执行 playbook 时会被删除。
+
+API 只监听 `mes-app` 本机，从外面连不到。检查它是否正常（应该显示"缸体 TEST 不存在"，说明 API 查过数据库了）：
+
+```bash
+multipass exec mes-app -- curl -s http://127.0.0.1:5054/engine-blocks/TEST/trace
+```
+
+部署中途断开（例如按了 `Ctrl+C` 或断网）时，先重新执行第 3 步，再手动重启一次 API。否则新程序可能已经复制过去，运行的却还是旧版本：
+
+```bash
+multipass exec mes-app -- sudo systemctl restart enginetrace-api
+```
 
 数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。
 
@@ -74,7 +88,8 @@
 
 已经有自己的服务器时，不需要第 1 步：在一台装了 Ansible 的电脑上，自己写一份清单（格式见 `deploy/vm/create-vms.sh` 里「生成 Ansible 清单」一段），执行 playbook 时用 `-i` 指定。要求：
 
-- 数据库服务器用 Ubuntu 24.04，并且**专门给 EngineTrace 使用**：playbook 会启用防火墙，只放行 SSH 和来自应用服务器的 5432 端口，同一台服务器上的其他服务会断开
+- 应用服务器和数据库服务器都用 Ubuntu 24.04：PostgreSQL 16 和 .NET 10 运行时都从它的官方软件源安装
+- 数据库服务器**专门给 EngineTrace 使用**：playbook 会启用防火墙，只放行 SSH 和来自应用服务器的 5432 端口，同一台服务器上的其他服务会断开
 - SSH 不是 22 端口时，在清单里填 `ansible_port`，防火墙会放行这个端口
 
 ## 架构
