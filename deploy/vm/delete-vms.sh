@@ -7,7 +7,7 @@ source "$(cd "$(dirname "$0")" && pwd)/config.sh"
 
 echo "将永久删除：${CONTROL_VM}、${APP_VM}、${DB_VM}（数据无法恢复）"
 read -r -p "确认删除请输入 yes：" answer
-if [ "$answer" != "yes" ]; then
+if [[ "$answer" != "yes" ]]; then
   echo "已取消"
   exit 1
 fi
