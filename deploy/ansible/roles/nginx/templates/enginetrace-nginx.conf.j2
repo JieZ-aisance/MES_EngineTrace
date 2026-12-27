@@ -1,0 +1,8 @@
+ # 由 Ansible 管理，不要手动修改
+  server {
+      listen 80 default_server;
+
+      location / {
+          proxy_pass http://127.0.0.1:{{ front_port }};
+      }
+  }

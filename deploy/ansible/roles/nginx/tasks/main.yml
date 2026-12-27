@@ -1,0 +1,52 @@
+---
+# ---------- 1. 安装 ----------
+# 用 Ubuntu 官方源里的版本，安全更新跟着系统走
+- name: Install Nginx
+  ansible.builtin.apt:
+    name: "nginx"
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300   # 新虚拟机可能正在自动更新，最多等 5 分钟
+    
+# ---------- 2. 程序和配置 ----------
+- name: Write the Nginx settings
+  ansible.builtin.template:
+    src: enginetrace-nginx.conf.j2
+    dest: /etc/nginx/conf.d/enginetrace.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload Nginx
+  
+- name: Remove the welcome page
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Nginx
+  
+# ---------- 3. 启动和检查 ----------
+- name: Check that the Nginx settings are valid
+  ansible.builtin.command: nginx -t
+  changed_when: false   # 只检查，不改动
+  
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+  
+- name: Make sure the Nginx is running and starts at boot
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true
+    
+- name: Check that the website can be opened from another machine
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}/"
+    status_code: 200
+    return_content: true
+    timeout: 20
+  delegate_to: localhost
+  become: false
+  register: nginx_check
+  until: nginx_check.status == 200 and 'blazor.web' in (nginx_check.content | default(''))
+  retries: 10
+  delay: 3
