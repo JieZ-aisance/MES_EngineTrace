@@ -34,7 +34,7 @@
 # 文件属于 root：运行 front 的用户只能读，不能改自己的程序
 - name: Copy the FRONT
   ansible.posix.synchronize:
-    src: "{{ playbook_dir }}/../artifacts/front/"
+    src: "{{ release_directory }}/front/"
     dest: /opt/enginetrace/front/
     delete: true
     checksum: true    # 比较内容，不比较时间：重新编译但内容没变时，不算 changed

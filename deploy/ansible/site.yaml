@@ -1,6 +1,30 @@
 ---
 # 部署 EngineTrace。在 mes-control 的 ~/deploy/ansible 目录下执行：ansible-playbook site.yaml
 # 可以重复执行：已经是目标状态的任务显示 ok，不会改动
+# 回滚到旧版本：ansible-playbook site.yaml -e release=<版本>。只换程序，不会把数据库的表结构改回去
+- name: Choose the release
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Look for the release
+      ansible.builtin.stat:
+        path: "{{ release_directory }}/migrate.sql"
+      register: release_file
+
+    # 在改动服务器之前就停止
+    - name: Check that the release exists
+      ansible.builtin.assert:
+        that: release_file.stat.exists
+        fail_msg: "没有版本 {{ release }}。用 ls deploy/artifacts/releases 查看有哪些版本，或者先运行 deploy/app/publish.sh"
+        quiet: true
+
+    # 回滚以后再执行 playbook（例如改了配置），仍然部署这个旧版本，不会又装上有问题的新版本
+    - name: Remember the release for the next deployments
+      ansible.builtin.copy:
+        content: "{{ release }}\n"
+        dest: "{{ playbook_dir }}/../artifacts/releases/current"
+        mode: "0644"
+
 - name: Install the database server
   hosts: db
   become: true
@@ -18,3 +42,12 @@
     - api
     - front
     - nginx
+  tasks:
+    # 放在最后：前面的检查都通过了才写。查看：cat /opt/enginetrace/release
+    - name: Record the deployed release
+      ansible.builtin.copy:
+        content: "{{ release }}\n"
+        dest: /opt/enginetrace/release
+        owner: root
+        group: root
+        mode: "0644"

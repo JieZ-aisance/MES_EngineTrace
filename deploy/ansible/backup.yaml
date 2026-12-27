@@ -1,6 +1,7 @@
 ---
-# 立即备份数据库，并把 mes-db 上的备份复制到 deploy/artifacts/backups/（不进 git）：ansible-playbook backup.yaml
+# 立即备份数据库，并把 mes-db 上的备份复制到 deploy/backups/（不进 git）：ansible-playbook backup.yaml
 # 只放在数据库服务器上不够：硬盘坏了，数据和备份会一起丢
+# 不放在 deploy/artifacts/ 里：那里的文件都能重新生成，可以放心删除，备份删了就没有了
 # 复制出来的文件不会自动删除。里面有全部生产数据，要保管好
 - name: Back up the database
   hosts: db
@@ -15,7 +16,7 @@
 
     - name: Create the local directory
       ansible.builtin.file:
-        path: "{{ playbook_dir }}/../artifacts/backups"
+        path: "{{ playbook_dir }}/../backups"
         state: directory
         mode: "0700"
       delegate_to: localhost
@@ -26,7 +27,7 @@
       ansible.posix.synchronize:
         mode: pull
         src: "{{ backup_directory }}/"
-        dest: "{{ playbook_dir }}/../artifacts/backups/"
+        dest: "{{ playbook_dir }}/../backups/"
         archive: false
         recursive: true
         times: true

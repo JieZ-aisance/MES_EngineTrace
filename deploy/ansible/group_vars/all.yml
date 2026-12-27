@@ -14,3 +14,11 @@ database_user: engintrace
 database_password: >-
   {{ lookup('ansible.builtin.password', playbook_dir ~ '/../artifacts/db_password',
             length=32, chars=['ascii_letters', 'digits']) }}
+
+# 要部署的版本：deploy/artifacts/releases/ 里的一个文件夹，由 deploy/app/publish.sh 生成
+# 默认是 current 文件里写的版本，也就是最近一次发布的。回滚时指定旧版本：-e release=<版本>
+# 还没有发布过时是空的，site.yaml 会提示先运行 publish.sh
+release: >-
+  {{ lookup('ansible.builtin.file', playbook_dir ~ '/../artifacts/releases/current', errors='ignore')
+     | default('', true) }}
+release_directory: "{{ playbook_dir }}/../artifacts/releases/{{ release }}"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 由 EF 迁移生成幂等的 SQL 脚本：deploy/artifacts/migrate.sql
-# 用法（在任意目录）：deploy/db/generate-migrations.sh
+# 由 EF 迁移生成幂等的 SQL 脚本
+# 用法：deploy/db/generate-migrations.sh <输出文件的完整路径>
 # 发布时不用单独运行，deploy/app/publish.sh 会调用它
 #
 # 每次发布前重新生成，不提交到 git：来源是 back/src/EngineTrace.Persistence/Migrations
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-output="$root/deploy/artifacts/migrate.sql"
+output="${1:?要指定输出文件的完整路径}"
 
 mkdir -p "$(dirname "$output")"
 cd "$root/back"   # dotnet-tools.json 在 back/ 里，dotnet ef 要在这里运行

@@ -46,7 +46,7 @@
    deploy/vm/create-vms.sh
    ```
 
-2. 准备发布：生成建表脚本，并编译 API 和前端，结果都放在 `deploy/artifacts/`。每次发布新版本都要重新运行
+2. 准备发布：生成建表脚本，并编译 API 和前端，放进 `deploy/artifacts/releases/` 里一个新的文件夹。每次发布新版本都要重新运行；保留最近 5 个版本，用来回滚
 
    ```bash
    deploy/app/publish.sh
@@ -101,6 +101,16 @@ multipass exec mes-app -- curl -s -o /dev/null -w '%{http_code}\n' http://127.0.
 multipass exec mes-app -- sudo systemctl restart enginetrace-api enginetrace-front nginx
 ```
 
+新版本有问题时，回滚到旧版本：先查看有哪些版本，再指定文件夹的名字。以后再执行第 3 步，仍然部署这个旧版本，直到重新运行 `publish.sh`，或者用 `-e release=` 指定别的版本
+
+```bash
+ls deploy/artifacts/releases
+multipass exec mes-app -- cat /opt/enginetrace/release   # 最近一次部署成功的版本
+multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml -e release=<版本>'
+```
+
+回滚只换 API 和前端，不会把数据库的表结构改回去。新版本只是增加了表或列时，旧程序一般还能用；改名或删除了列时，还要恢复升级之前的备份（见下面）
+
 数据库每天 02:00 自动备份到 `mes-db` 的 `/var/backups/enginetrace`，保留 7 天。部署的新版本要改表结构时，会先备份一次；备份失败就停止部署。查看下次备份的时间和最近的结果：
 
 ```bash
@@ -108,7 +118,7 @@ multipass exec mes-db -- systemctl list-timers enginetrace-backup --no-pager
 multipass exec mes-db -- sudo journalctl -u enginetrace-backup -n 20 --no-pager
 ```
 
-立即备份，并把 `mes-db` 上的备份复制到自己电脑的 `deploy/artifacts/backups/`（不进 git，不会自动删除）。要定期运行：备份只放在 `mes-db` 上，硬盘坏了会和数据一起丢
+立即备份，并把 `mes-db` 上的备份复制到自己电脑的 `deploy/backups/`（不进 git，不会自动删除）。**不要随便删除这个文件夹**：里面的数据不能重新生成。要定期运行：备份只放在 `mes-db` 上，硬盘坏了会和数据一起丢
 
 ```bash
 multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook backup.yaml'
@@ -121,9 +131,14 @@ multipass exec mes-db -- sudo ls -l /var/backups/enginetrace
 multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook restore.yaml -e backup_file=<文件名>.dump'
 ```
 
-- `mes-db` 上没有这个文件时，会使用 `deploy/artifacts/backups/` 里的
+- `mes-db` 上没有这个文件时，会使用 `deploy/backups/` 里的
+- **当前的数据库已经损坏**：替换前的那次备份会失败，恢复也会停止，这时网站继续用原来的数据库。确认已经损坏后，在命令里加上 `-e restore_skip_backup=true` 再执行一次。损坏的数据库会改名保留（`engintrace_broken_<时间>`），不会删除
+- **最后的 API 检查失败**：这时网站已经在用恢复的数据，原来的数据在 `/var/backups/enginetrace` 里时间最新的那个文件里（跳过备份时没有）
+  - 备份比当前程序旧：继续执行第 3 步，补上新的表结构
+  - 选错了备份：用时间最新的那个文件再恢复一次
+- **中途断开**（例如按了 `Ctrl+C`）：API 可能一直停着。执行第 3 步，它会启动 API；然后重新恢复
 - 数据库服务器是新的，或者数据库已经不存在：先执行第 3 步（`site.yaml`），再恢复
-- 备份比当前程序旧（之后改过表结构）：恢复以后再执行一次第 3 步，补上新的表结构
+- 备份比当前程序旧（之后改过表结构）：恢复以后再执行一次第 3 步，补上新的表结构。为了配合回滚的旧程序而恢复时，也先回滚，再恢复
 
 数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。
 

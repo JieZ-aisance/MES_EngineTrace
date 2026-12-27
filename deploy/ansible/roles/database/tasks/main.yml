@@ -123,14 +123,14 @@
 # migrate.sql 是产物，要先在自己的电脑上运行 deploy/app/publish.sh 生成
 - name: Copy the SQL files
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../{{ item }}"
+    src: "{{ item }}"
     dest: /opt/enginetrace/sql/
     owner: root
     group: root
     mode: "0640"
   loop:
-    - artifacts/migrate.sql
-    - db/master-data.sql
+    - "{{ release_directory }}/migrate.sql"
+    - "{{ playbook_dir }}/../db/master-data.sql"
 
 # 迁移前后各数一次已执行的迁移，数量变了才算 changed
 # 出错时 psql 可能没有输出，所以最后一行允许为空；真正的原因在这个任务输出的 stderr 里
@@ -151,7 +151,7 @@
   vars:
     database_migrations_applied: "{{ database_migrations_before.stdout | default('0', true) | int }}"
     database_migrations_in_file: >-
-      {{ lookup('ansible.builtin.file', playbook_dir ~ '/../artifacts/migrate.sql')
+      {{ lookup('ansible.builtin.file', release_directory ~ '/migrate.sql')
          | regex_findall("VALUES \('\d{14}_") | length }}
   when:
     - database_migrations_applied | int > 0

@@ -1,14 +1,19 @@
 ---
 # 用备份替换现在的数据库。备份之后写入的数据会从网站上消失：
 #   ansible-playbook restore.yaml -e backup_file=engintrace-20261227-020000.dump
-# 先在 mes-db 的备份文件夹里找这个文件；没有就用 deploy/artifacts/backups/ 里的
+# 先在 mes-db 的备份文件夹里找这个文件；没有就用 deploy/backups/ 里的
+# 当前的数据库已经损坏、备份不了时，加上 -e restore_skip_backup=true：不备份，但会留下损坏的数据库
 # 新的数据库服务器要先执行 site.yaml，建好数据库和用户，再恢复
 - name: Restore the database
   hosts: db
   become: true
   vars:
     restore_new_database: "{{ database_name }}_restore"   # 先恢复到这里，成功以后再改名
-    restore_old_database: "{{ database_name }}_old"       # 被替换下来的数据库，检查通过后删除
+    # 被替换下来的数据库。平时叫 _old，检查通过后删除，因为已经有备份
+    # 跳过备份时它是唯一的副本，所以名字里带上时间，以后再恢复也不会删除它
+    restore_old_database: >-
+      {{ database_name ~ '_broken_' ~ ansible_facts['date_time']['iso8601_basic_short']
+         if restore_skip_backup | default(false) | bool else database_name ~ '_old' }}
   pre_tasks:
     - name: Check that a backup file is given
       ansible.builtin.assert:
@@ -26,7 +31,7 @@
 
     - name: Copy the backup to the database server
       ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../artifacts/backups/{{ backup_file }}"
+        src: "{{ playbook_dir }}/../backups/{{ backup_file }}"
         dest: "{{ backup_directory }}/{{ backup_file }}"
         owner: postgres
         group: postgres
@@ -72,12 +77,24 @@
           ansible.builtin.systemd_service:
             name: enginetrace-backup.service
             state: started
+          register: restore_backup
+          ignore_errors: true   # 由下一个任务停止，并说明接下来怎么做
+          when: not (restore_skip_backup | default(false) | bool)
+
+        - name: Stop if the current data could not be backed up
+          ansible.builtin.fail:
+            msg: >-
+              当前的数据备份失败，所以没有替换数据库。
+              先看原因：在 {{ inventory_hostname }} 上执行 sudo journalctl -u enginetrace-backup -n 20。
+              硬盘满了就先清理；如果确认当前的数据库已经损坏，加上 -e restore_skip_backup=true 再执行一次
+          when: restore_backup is failed
 
         - name: Remove the database replaced by an earlier restore
           community.postgresql.postgresql_db:
             name: "{{ restore_old_database }}"
             state: absent
           become_user: postgres
+          when: not (restore_skip_backup | default(false) | bool)
 
         # 两次改名在同一个事务里：要么都成功，要么都不改。还有别的程序连着数据库时会失败
         - name: Swap the two databases
@@ -121,3 +138,11 @@
         name: "{{ database_name }}_old"
         state: absent
       become_user: postgres
+      when: not (restore_skip_backup | default(false) | bool)
+
+    - name: Say where the damaged database is
+      ansible.builtin.debug:
+        msg: >-
+          损坏的数据库没有删除，名字以 {{ database_name }}_broken_ 开头，会一直占用硬盘。
+          确认不再需要以后，手动删除：sudo -u postgres dropdb <名字>
+      when: restore_skip_backup | default(false) | bool

@@ -34,7 +34,7 @@
 # 文件属于 root：运行 API 的用户只能读，不能改自己的程序
 - name: Copy the API
   ansible.posix.synchronize:
-    src: "{{ playbook_dir }}/../artifacts/api/"
+    src: "{{ release_directory }}/api/"
     dest: /opt/enginetrace/api/
     delete: true
     checksum: true    # 比较内容，不比较时间：重新编译但内容没变时，不算 changed
