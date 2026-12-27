@@ -267,6 +267,8 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
+# Mac 不区分大小写，上一行会把 Ansible 的 backup role 也忽略
+!deploy/ansible/roles/backup/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/

@@ -105,7 +105,13 @@
   become: true
   become_user: postgres
 
-# ---------- 4. 建表和主数据 ----------
+# ---------- 4. 备份 ----------
+# 每天自动备份。放在建表之前：改表结构前要先备份，那时备份任务必须已经装好
+- name: Install the daily backup
+  ansible.builtin.import_role:
+    name: backup
+
+# ---------- 5. 建表和主数据 ----------
 - name: Create a directory for the SQL files
   ansible.builtin.file:
     path: /opt/enginetrace/sql
@@ -136,6 +142,20 @@
   register: database_migrations_before
   changed_when: false
   failed_when: false
+
+# 只在库里已经有数据、而且 migrate.sql 里有新的迁移时备份。备份失败时部署会停止，不会改表结构
+- name: Back up before changing the tables
+  ansible.builtin.systemd_service:
+    name: enginetrace-backup.service
+    state: started
+  vars:
+    database_migrations_applied: "{{ database_migrations_before.stdout | default('0', true) | int }}"
+    database_migrations_in_file: >-
+      {{ lookup('ansible.builtin.file', playbook_dir ~ '/../artifacts/migrate.sql')
+         | regex_findall("VALUES \('\d{14}_") | length }}
+  when:
+    - database_migrations_applied | int > 0
+    - database_migrations_in_file | int > database_migrations_applied | int
 
 - name: Run the migrations
   ansible.builtin.command:

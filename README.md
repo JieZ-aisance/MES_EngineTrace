@@ -101,6 +101,19 @@ multipass exec mes-app -- curl -s -o /dev/null -w '%{http_code}\n' http://127.0.
 multipass exec mes-app -- sudo systemctl restart enginetrace-api enginetrace-front nginx
 ```
 
+数据库每天 02:00 自动备份到 `mes-db` 的 `/var/backups/enginetrace`，保留 7 天。部署的新版本要改表结构时，会先备份一次；备份失败就停止部署。查看下次备份的时间和最近的结果：
+
+```bash
+multipass exec mes-db -- systemctl list-timers enginetrace-backup --no-pager
+multipass exec mes-db -- sudo journalctl -u enginetrace-backup -n 20 --no-pager
+```
+
+立即备份，并把 `mes-db` 上的备份复制到自己电脑的 `deploy/artifacts/backups/`（不进 git，不会自动删除）。要定期运行：备份只放在 `mes-db` 上，硬盘坏了会和数据一起丢
+
+```bash
+multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook backup.yaml'
+```
+
 数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。
 
 用完后永久删除这 3 台虚拟机：`deploy/vm/delete-vms.sh`

@@ -6,7 +6,7 @@
   become: true
   roles:
     - firewall
-    - database
+    - database   # 里面会调用 backup：装好每天的备份以后，才建表
 
 
 

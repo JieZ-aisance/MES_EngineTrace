@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# 由 Ansible 管理，不要手动修改
+# 备份数据库，并删除过期的备份。由 enginetrace-backup.timer 每天启动
+# 任何一条命令失败，脚本马上停止，所以备份失败时不会删除旧的备份
+set -euo pipefail
+umask 077   # 新文件只有 postgres 用户能读：备份里有全部生产数据
+
+cd "{{ backup_directory }}"
+file="{{ database_name }}-$(date +%Y%m%d-%H%M%S).dump"
+
+# 先写进 .tmp，检查能读以后才改名：看到 .dump 文件，就说明它是完整的
+pg_dump --format=custom --file="$file.tmp" "{{ database_name }}"
+pg_restore --list "$file.tmp" > /dev/null
+mv "$file.tmp" "$file"
+
+# 新备份成功以后，才删除旧的。单位是分钟
+find . -name "{{ database_name }}-*.dump*" -mmin +{{ backup_keep_days * 24 * 60 }} -delete
+
+echo "Backup done: {{ backup_directory }}/$file"
