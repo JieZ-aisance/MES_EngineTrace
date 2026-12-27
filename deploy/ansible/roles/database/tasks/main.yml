@@ -120,7 +120,7 @@
     group: root
     mode: "0750"
 
-# migrate.sql 是产物，要先在自己的电脑上运行 deploy/app/publish.sh 生成
+# 两个文件都来自要部署的版本，由 deploy/app/publish.sh 生成。回滚时用的也是旧版本的，和旧的表结构一致
 - name: Copy the SQL files
   ansible.builtin.copy:
     src: "{{ item }}"
@@ -130,7 +130,7 @@
     mode: "0640"
   loop:
     - "{{ release_directory }}/migrate.sql"
-    - "{{ playbook_dir }}/../db/master-data.sql"
+    - "{{ release_directory }}/master-data.sql"
 
 # 迁移前后各数一次已执行的迁移，数量变了才算 changed
 # 出错时 psql 可能没有输出，所以最后一行允许为空；真正的原因在这个任务输出的 stderr 里

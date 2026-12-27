@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 永久删除 create-vms.sh 创建的 3 台虚拟机，包括里面的数据库数据
+# 永久删除 create-vms.sh 创建的 3 台虚拟机，包括数据库，和 mes-db、mes-control 上的全部备份
 # 用法：deploy/vm/delete-vms.sh
 set -euo pipefail
 
 source "$(cd "$(dirname "$0")" && pwd)/config.sh"
 
-echo "将永久删除：${CONTROL_VM}、${APP_VM}、${DB_VM}（数据无法恢复）"
+echo "将永久删除：${CONTROL_VM}、${APP_VM}、${DB_VM}（数据库和两台机器上的备份都会删除，无法恢复）"
 read -r -p "确认删除请输入 yes：" answer
 if [[ "$answer" != "yes" ]]; then
   echo "已取消"

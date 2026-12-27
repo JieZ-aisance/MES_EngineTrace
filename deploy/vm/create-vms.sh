@@ -90,6 +90,11 @@ all:
       hosts:
         $DB_VM:
           ansible_host: $db_ip
+    # 存放备份副本的机器。Ansible 就在这台上运行，所以不用 SSH
+    backup:
+      hosts:
+        $CONTROL_VM:
+          ansible_connection: local
 YAML
 
 echo "== 把 deploy/ 挂载到 $CONTROL_VM:/home/ubuntu/deploy"

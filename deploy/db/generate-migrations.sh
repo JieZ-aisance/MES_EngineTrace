@@ -13,6 +13,7 @@ output="${1:?要指定输出文件的完整路径}"
 mkdir -p "$(dirname "$output")"
 cd "$root/back"   # dotnet-tools.json 在 back/ 里，dotnet ef 要在这里运行
 dotnet tool restore
+dotnet restore src/EngineTrace.Api   # 刚 clone 的仓库里还没有下载 NuGet 包，dotnet ef 不会自己下载
 dotnet ef migrations script --idempotent \
   --project src/EngineTrace.Persistence \
   --startup-project src/EngineTrace.Api \
