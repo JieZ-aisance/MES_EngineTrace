@@ -114,6 +114,17 @@ multipass exec mes-db -- sudo journalctl -u enginetrace-backup -n 20 --no-pager
 multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook backup.yaml'
 ```
 
+恢复备份：先列出有哪些备份，再指定文件名。**备份之后写入的数据会从网站上消失**，所以替换之前会自动再备份一次当前数据，选错了还能恢复回来
+
+```bash
+multipass exec mes-db -- sudo ls -l /var/backups/enginetrace
+multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook restore.yaml -e backup_file=<文件名>.dump'
+```
+
+- `mes-db` 上没有这个文件时，会使用 `deploy/artifacts/backups/` 里的
+- 数据库服务器是新的，或者数据库已经不存在：先执行第 3 步（`site.yaml`），再恢复
+- 备份比当前程序旧（之后改过表结构）：恢复以后再执行一次第 3 步，补上新的表结构
+
 数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。
 
 用完后永久删除这 3 台虚拟机：`deploy/vm/delete-vms.sh`

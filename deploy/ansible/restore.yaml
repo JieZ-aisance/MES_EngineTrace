@@ -1,0 +1,123 @@
+---
+# 用备份替换现在的数据库。备份之后写入的数据会从网站上消失：
+#   ansible-playbook restore.yaml -e backup_file=engintrace-20261227-020000.dump
+# 先在 mes-db 的备份文件夹里找这个文件；没有就用 deploy/artifacts/backups/ 里的
+# 新的数据库服务器要先执行 site.yaml，建好数据库和用户，再恢复
+- name: Restore the database
+  hosts: db
+  become: true
+  vars:
+    restore_new_database: "{{ database_name }}_restore"   # 先恢复到这里，成功以后再改名
+    restore_old_database: "{{ database_name }}_old"       # 被替换下来的数据库，检查通过后删除
+  pre_tasks:
+    - name: Check that a backup file is given
+      ansible.builtin.assert:
+        that: backup_file | default('') is match('^[A-Za-z0-9_.-]+\.dump$')
+        fail_msg: "要指定备份的文件名（不带路径），例如：-e backup_file=engintrace-20261227-020000.dump"
+        quiet: true
+  roles:
+    - backup   # 提供备份文件夹的变量，下面还要用它备份当前的数据
+  tasks:
+    # ---------- 1. 恢复到临时数据库。网站照常工作，失败时什么都没有改变 ----------
+    - name: Look for the backup on the database server
+      ansible.builtin.stat:
+        path: "{{ backup_directory }}/{{ backup_file }}"
+      register: restore_file
+
+    - name: Copy the backup to the database server
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../artifacts/backups/{{ backup_file }}"
+        dest: "{{ backup_directory }}/{{ backup_file }}"
+        owner: postgres
+        group: postgres
+        mode: "0600"
+      when: not restore_file.stat.exists
+
+    - name: Remove what an interrupted restore left behind
+      community.postgresql.postgresql_db:
+        name: "{{ restore_new_database }}"
+        state: absent
+      become_user: postgres
+
+    # 和 roles/database 建库时的设置一致
+    - name: Create a temporary database
+      community.postgresql.postgresql_db:
+        name: "{{ restore_new_database }}"
+        owner: "{{ database_user }}"
+        encoding: UTF8
+      become_user: postgres
+
+    - name: Restore the backup into the temporary database
+      ansible.builtin.command:
+        argv:
+          - pg_restore
+          - --exit-on-error
+          - "--dbname={{ restore_new_database }}"
+          - "{{ backup_directory }}/{{ backup_file }}"
+      become_user: postgres
+      changed_when: true
+
+    # ---------- 2. 替换。从这里开始网站查不了数据 ----------
+    - name: Replace the database
+      block:
+        - name: Stop the API
+          ansible.builtin.systemd_service:
+            name: enginetrace-api
+            state: stopped
+          delegate_to: "{{ item }}"
+          loop: "{{ groups['app'] }}"
+
+        # 选错了备份文件时，还能用它恢复回来。停止 API 以后再备份，才包含最后写入的数据
+        - name: Back up the current data
+          ansible.builtin.systemd_service:
+            name: enginetrace-backup.service
+            state: started
+
+        - name: Remove the database replaced by an earlier restore
+          community.postgresql.postgresql_db:
+            name: "{{ restore_old_database }}"
+            state: absent
+          become_user: postgres
+
+        # 两次改名在同一个事务里：要么都成功，要么都不改。还有别的程序连着数据库时会失败
+        - name: Swap the two databases
+          ansible.builtin.command:
+            argv:
+              - psql
+              - --no-psqlrc
+              - --set=ON_ERROR_STOP=1
+              - --dbname=postgres
+              - --single-transaction
+              - '--command=ALTER DATABASE "{{ database_name }}" RENAME TO "{{ restore_old_database }}"'
+              - '--command=ALTER DATABASE "{{ restore_new_database }}" RENAME TO "{{ database_name }}"'
+          become_user: postgres
+          changed_when: true
+      always:
+        # 上面失败时也要启动：数据库没有换，网站继续用原来的数据
+        - name: Start the API
+          ansible.builtin.systemd_service:
+            name: enginetrace-api
+            state: started
+          delegate_to: "{{ item }}"
+          loop: "{{ groups['app'] }}"
+
+# ---------- 3. 检查，通过以后才删除旧数据库 ----------
+- name: Check the application
+  hosts: app
+  become: true
+  any_errors_fatal: true   # 检查失败就停止，保留旧数据库
+  tasks:
+    - name: Check the API
+      ansible.builtin.import_role:
+        name: api
+        tasks_from: check
+
+- name: Clean up
+  hosts: db
+  become: true
+  tasks:
+    - name: Remove the replaced database
+      community.postgresql.postgresql_db:
+        name: "{{ database_name }}_old"
+        state: absent
+      become_user: postgres
