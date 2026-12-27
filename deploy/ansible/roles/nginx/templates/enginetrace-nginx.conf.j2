@@ -16,6 +16,9 @@
           proxy_http_version 1.1;
           proxy_set_header Upgrade $http_upgrade;
           proxy_set_header Connection $connection_upgrade;
+
+          # 浏览器用不了 WebSocket 时会改用长轮询：没有新消息时，前端最多等 90 秒才回复
+          # Nginx 默认 60 秒就切断，所以要设得更长
           proxy_read_timeout 100s;
 
           # 告诉前端用户输入的地址，否则它看到的是 127.0.0.1:5295

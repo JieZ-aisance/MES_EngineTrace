@@ -46,10 +46,13 @@ echo "== 在 $CONTROL_VM 上安装 Ansible"
 in_vm "$CONTROL_VM" bash -c '
   set -euo pipefail
   venv="$HOME/.venvs/ansible"
-  if [ -x "$venv/bin/ansible" ]; then
-    echo "已安装，跳过"
+  # 比较版本，不只看有没有：改了 config.sh 里的版本，或者上次安装中断，都会重新安装
+  installed="$("$venv/bin/pip" freeze 2>/dev/null | grep "^ansible==" || true)"
+  if [ "$installed" = "$1" ]; then
+    echo "已安装 $1，跳过"
     exit 0
   fi
+  echo "现在是 ${installed:-未安装}，要安装 $1"
   # 新虚拟机可能正在自动更新并占用 apt 的锁，最多等 5 分钟
   sudo apt-get -o DPkg::Lock::Timeout=300 update -q
   sudo apt-get -o DPkg::Lock::Timeout=300 install -y -q python3-venv

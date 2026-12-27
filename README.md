@@ -38,8 +38,6 @@
 
 ### 方式 2：部署到虚拟机（模拟工厂内网）
 
-> 进行中：目前会装好虚拟机、数据库、API 和前端；Nginx 还没有完成，所以还不能从自己的电脑打开页面。
-
 需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
 
 1. 创建 3 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
@@ -60,6 +58,14 @@
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml'
    ```
 
+4. 查 `mes-app` 的 IP（`IPv4` 那一列），然后在浏览器打开 `http://<mes-app 的 IP>/`
+
+   ```bash
+   multipass list
+   ```
+
+   现在还没有演示用的缸体，查询任何 SN 都会显示"不存在"，这是正常的
+
 虚拟机的 IP 变化后（例如重建了虚拟机），要按顺序重跑第 1 步和第 3 步：第 1 步更新 Ansible 清单，第 3 步更新数据库的访问规则，并删除旧 IP 的防火墙规则。
 
 谁能访问数据库的 5432 端口，只由 Ansible 清单决定：手动加的防火墙规则，下次执行 playbook 时会被删除。
@@ -76,10 +82,10 @@ multipass exec mes-app -- curl -s http://127.0.0.1:5054/engine-blocks/TEST/trace
 multipass exec mes-app -- curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5295/
 ```
 
-部署中途断开（例如按了 `Ctrl+C` 或断网）时，先重新执行第 3 步，再手动重启一次 API 和前端。否则新程序可能已经复制过去，运行的却还是旧版本：
+部署中途断开（例如按了 `Ctrl+C` 或断网）时，先重新执行第 3 步，再手动重启一次 API、前端和 Nginx。否则新程序或新配置可能已经复制过去，运行的却还是旧版本：
 
 ```bash
-multipass exec mes-app -- sudo systemctl restart enginetrace-api enginetrace-front
+multipass exec mes-app -- sudo systemctl restart enginetrace-api enginetrace-front nginx
 ```
 
 数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。

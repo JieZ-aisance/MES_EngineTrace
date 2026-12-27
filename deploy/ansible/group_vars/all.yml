@@ -2,13 +2,15 @@
 # 不同 play 共用的变量，Ansible 会自动读取。只有一个 play 用到的变量，放在各自 role 的 defaults 里
 #
 # 数据库的连接信息：database 用它创建数据库和用户，api 用它连接数据库
-# 要改就直接改这里，或者执行时用 -e 指定。写在清单文件里不起作用：这个文件的优先级更高
+# 数据库名和用户名要改就直接改这里，写在清单文件里不起作用：这个文件的优先级更高
+# 密码不要写在这里：这个文件会进 git
 database_name: engintrace
 database_user: engintrace
 
 # 随机密码：第一次执行时生成，保存在 control 的这个文件里；以后每次都读取同一个文件
 # deploy/artifacts/ 不进 git。文件删除后再执行，会换成新密码
-# 自己指定密码时，只用字母和数字：; " \ 等符号会破坏 API 的连接字符串
+# 想用自己的密码，就把它写进 deploy/artifacts/db_password，再执行 playbook
+# 只用字母和数字：; " \ 等符号会破坏 API 的连接字符串
 database_password: >-
   {{ lookup('ansible.builtin.password', playbook_dir ~ '/../artifacts/db_password',
             length=32, chars=['ascii_letters', 'digits']) }}

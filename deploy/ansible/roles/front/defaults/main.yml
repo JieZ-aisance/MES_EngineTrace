@@ -4,3 +4,5 @@ front_dotnet_version: "10.0"   # 和 EngineTrace.Web.csproj 的 TargetFramework 
 front_port: 5295               # 只监听本机，外面连不到。必须有程序先监听，别人才能连上否则是 connection refused.同一个程序，既能监听，又能连接
 front_system_user: enginetrace_front # 运行 web 的 Linux 用户，和数据库用户无关
 front_factory_time_zone: Europe/Paris   # 工厂的时区，页面按它显示时间
+# API 的地址。默认是同一台机器上由 api role 安装的 API；单独使用这个 role 时，在清单里写明
+front_api_url: "http://127.0.0.1:{{ api_port }}/"
