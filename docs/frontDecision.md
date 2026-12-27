@@ -26,5 +26,16 @@ blazor server
    - 负载均衡，并发能力强（最高5万个并发）
    - 1gb大小
 3. 补充
-   - 反向代理 代理客户端 例如 VPN 客户端-》云-〉代理-〉服务器
-   - 正向代理 代替服务器端 VPN 客户端 -》代理 -〉云-〉服务器
+   - 正向代理 代理客户端 例如 VPN/  客户端-》代理 -〉 云-〉服务器  代理站在客户端这边
+   - 反向代理 代替服务器端  客户端 -》 云-〉代理 - 》 服务器       代理站在服务器这边
+
+## WebSocket, 长轮询，服务器推， http请求
+###  Blazor Server 本来就优先用 WebSocket，因此本项目会配置
+1. http定时轮询 
+2. 长轮询：发起一个请求，在较长时间内等待服务器响应 RocketMq 服务器推；扫码登录等
+3. WebSocket：服务器有大量数据需要推到客户端。配置方法
+   - Connection Upgrade 浏览器想升级协议
+   - upgrade: websocket 客户端想升级成websocket协议
+   - key Base64码发给服务器，如果服务器支持，就会走websocket握手流程
+4. tcp三次握手 -》http -〉websocket
+5. 数据帧
