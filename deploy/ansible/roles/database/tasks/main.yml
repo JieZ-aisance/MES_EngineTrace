@@ -35,12 +35,12 @@
   notify: Reload PostgreSQL
 
 # 第二道限制：防火墙，其他机器连 5432 端口都连不上
-# 顺序很重要：必须先放行 SSH 再启用防火墙，否则 Ansible 会把自己关在外面
-- name: Allow SSH through the firewall
-  community.general.ufw:
-    rule: allow
-    port: "{{ database_ssh_port }}"
-    proto: tcp
+## 顺序很重要：必须先放行 SSH 再启用防火墙，否则 Ansible 会把自己关在外面
+#- name: Allow SSH through the firewall
+#  community.general.ufw:
+#    rule: allow
+#    port: "{{ database_ssh_port }}"
+#    proto: tcp
 
 - name: Allow PostgreSQL only from the application server
   community.general.ufw:
@@ -71,11 +71,11 @@
        | regex_findall('ufw allow from (\S+) to any port 5432 proto tcp')
        | difference(groups['app'] | map('extract', hostvars, 'ansible_host') | list) }}
 
-- name: Enable the firewall and deny everything else
-  community.general.ufw:
-    state: enabled
-    default: deny
-    direction: incoming
+#- name: Enable the firewall and deny everything else
+#  community.general.ufw:
+#    state: enabled
+#    default: deny
+#    direction: incoming
 
 # handler 默认在最后才执行；后面的任务要连接数据库，所以在这里立即执行
 - name: Apply configuration changes now

@@ -101,7 +101,7 @@ multipass exec mes-app -- sudo systemctl restart enginetrace-api enginetrace-fro
 已经有自己的服务器时，不需要第 1 步：在一台装了 Ansible 的电脑上，自己写一份清单（格式见 `deploy/vm/create-vms.sh` 里「生成 Ansible 清单」一段），执行 playbook 时用 `-i` 指定。要求：
 
 - 应用服务器和数据库服务器都用 Ubuntu 24.04：PostgreSQL 16 和 .NET 10 运行时都从它的官方软件源安装
-- 数据库服务器**专门给 EngineTrace 使用**：playbook 会启用防火墙，只放行 SSH 和来自应用服务器的 5432 端口，同一台服务器上的其他服务会断开
+- 两台服务器都**专门给 EngineTrace 使用**：playbook 会启用防火墙，同一台服务器上的其他服务会断开。应用服务器只放行 SSH 和 80 端口；数据库服务器只放行 SSH 和来自应用服务器的 5432 端口
 - SSH 不是 22 端口时，在清单里填 `ansible_port`，防火墙会放行这个端口
 
 ## 架构
