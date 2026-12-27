@@ -1,0 +1,5 @@
+---
+# 默认值，可以在清单里覆盖
+backup_copy_user: "{{ ansible_user }}"   # 用谁的 SSH 密钥连接数据库服务器，和 Ansible 用的是同一个
+backup_copy_keep_days: 30                # 比数据库服务器上（backup_keep_days）保留得更久
+backup_copy_keep_at_least: 7             # 再旧也至少留下最新的几份：数据库服务器一直没有新备份时，不能把旧的删光

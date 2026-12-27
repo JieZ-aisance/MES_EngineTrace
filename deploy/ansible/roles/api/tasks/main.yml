@@ -1,0 +1,79 @@
+---
+# ---------- 1. 安装 ----------
+# 只装运行时，不装 SDK：程序已经用 deploy/app/publish.sh 编译好了
+- name: Install the ASP.NET Core runtime
+  ansible.builtin.apt:
+    name: "aspnetcore-runtime-{{ api_dotnet_version }}"
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300   # 新虚拟机可能正在自动更新，最多等 5 分钟
+
+# 专用用户，不能登录。程序有漏洞时，对方也只有这个用户的权限，不是 root
+- name: Create the user that runs the application
+  ansible.builtin.user:
+    name: "{{ api_system_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /opt/enginetrace
+    - /opt/enginetrace/api
+    - /etc/enginetrace
+
+# ---------- 2. 程序和配置 ----------
+# 用 rsync 只传有变化的文件，并删除新版本里已经没有的文件
+# 文件属于 root：运行 API 的用户只能读，不能改自己的程序
+- name: Copy the API
+  ansible.posix.synchronize:
+    src: "{{ release_directory }}/api/"
+    dest: /opt/enginetrace/api/
+    delete: true
+    checksum: true    # 比较内容，不比较时间：重新编译但内容没变时，不算 changed
+    archive: false
+    recursive: true
+    rsync_opts:
+      - "--chmod=D755,F644"
+  notify: Restart the API
+
+# 里面有数据库密码，所以只有 root 能读。systemd 以 root 身份读取，再传给 API
+- name: Write the API settings
+  ansible.builtin.template:
+    src: api.env.j2
+    dest: /etc/enginetrace/api.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true   # 不在屏幕上显示密码
+  notify: Restart the API
+
+- name: Declare the API as a service
+  ansible.builtin.template:
+    src: enginetrace-api.service.j2
+    dest: /etc/systemd/system/enginetrace-api.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the API
+
+# ---------- 3. 启动和检查 ----------
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Make sure the API is running and starts at boot
+  ansible.builtin.systemd_service:
+    name: enginetrace-api
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Check the API
+  ansible.builtin.import_tasks: check.yml

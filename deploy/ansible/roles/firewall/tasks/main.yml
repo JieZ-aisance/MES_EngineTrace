@@ -1,0 +1,12 @@
+# 顺序很重要：必须先放行 SSH 再启用防火墙，否则 Ansible 会把自己关在外面
+- name: Allow SSH through the firewall
+  community.general.ufw:
+    rule: allow
+    port: "{{ firewall_ssh_port }}"
+    proto: tcp
+    
+- name: Enable the firewall and deny everything else
+  community.general.ufw:
+    state: enabled
+    default: deny
+    direction: incoming

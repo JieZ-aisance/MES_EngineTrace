@@ -1,0 +1,17 @@
+# 由 Ansible 管理，不要手动修改
+# 立即复制一次：sudo systemctl start enginetrace-backup-copy
+# 看结果：sudo journalctl -u enginetrace-backup-copy -n 20
+[Unit]
+Description=Copy the EngineTrace backups from the database server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User={{ backup_copy_user }}
+ExecStart=/usr/local/bin/enginetrace-backup-copy
+NoNewPrivileges=true
+ProtectSystem=full
+# 要读取 ~/.ssh 里的密钥，但不需要修改 /home
+ProtectHome=read-only
+PrivateTmp=true

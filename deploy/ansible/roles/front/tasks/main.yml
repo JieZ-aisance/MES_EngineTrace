@@ -1,0 +1,88 @@
+---
+# ---------- 1. 安装 ----------
+# 只装运行时，不装 SDK：程序已经用 deploy/app/publish.sh 编译好了
+- name: Install the ASP.NET Core runtime
+  ansible.builtin.apt:
+    name: "aspnetcore-runtime-{{ front_dotnet_version }}"
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300   # 新虚拟机可能正在自动更新，最多等 5 分钟
+
+# 专用用户，不能登录。程序有漏洞时，对方也只有这个用户的权限，不是 root
+- name: Create the user that runs the front
+  ansible.builtin.user:
+    name: "{{ front_system_user }}"
+    system: true # 给程序用的，不是给人用的
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /opt/enginetrace
+    - /opt/enginetrace/front
+    - /etc/enginetrace
+
+# ---------- 2. 程序和配置 ----------
+# 用 rsync 只传有变化的文件，并删除新版本里已经没有的文件
+# 文件属于 root：运行 front 的用户只能读，不能改自己的程序
+- name: Copy the FRONT
+  ansible.posix.synchronize:
+    src: "{{ release_directory }}/front/"
+    dest: /opt/enginetrace/front/
+    delete: true
+    checksum: true    # 比较内容，不比较时间：重新编译但内容没变时，不算 changed
+    archive: false
+    recursive: true
+    rsync_opts:
+      - "--chmod=D755,F644"
+  notify: Restart the Front
+
+
+- name: Write the Front settings
+  ansible.builtin.template:
+    src: front.env.j2
+    dest: /etc/enginetrace/front.env
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart the Front
+
+- name: Declare the Front as a service
+  ansible.builtin.template:
+    src: enginetrace-front.service.j2
+    dest: /etc/systemd/system/enginetrace-front.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the Front
+
+# ---------- 3. 启动和检查 ----------
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Make sure the Front is running and starts at boot
+  ansible.builtin.systemd_service:
+    name: enginetrace-front
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# 打开首页，内容里要有 Blazor 的脚本。这只说明前端已启动，不说明它能从 API 读到数据
+# 失败时看日志：在应用服务器上执行 sudo journalctl -u enginetrace-front -n 50
+- name: Check that the front works 
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ front_port }}/"
+    status_code: 200
+    return_content: true
+    timeout: 20
+  register: front_check
+  until: front_check.status == 200 and 'blazor.web' in (front_check.content | default(''))
+  retries: 10   # front 启动需要几秒
+  delay: 3

@@ -1,0 +1,21 @@
+---
+# 写入演示数据：1 张工单、4 块缸体。先执行 site.yaml，再执行这个文件：ansible-playbook demo-data.yaml
+# 不放进 site.yaml：正式工厂也用 site.yaml 部署，不能写入假的生产记录
+# 可以重复执行：已经写入的会跳过
+- name: Load the demo data
+  hosts: app
+  tasks:
+    # API 只监听本机，所以脚本在应用服务器上运行。它不需要管理员权限，所以没有 become
+    # 端口的默认值和 roles/api/defaults/main.yml 一致
+    - name: Create the demo work order and engine blocks through the API
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../demo/load-demo-data.py http://127.0.0.1:{{ api_port | default(5054) }}"
+        executable: /usr/bin/python3
+      register: demo_data
+      changed_when: "'changes: 0' not in demo_data.stdout_lines | default([])"
+      run_once: true
+
+    - name: Show the engine blocks
+      ansible.builtin.debug:
+        var: demo_data.stdout_lines
+      run_once: true

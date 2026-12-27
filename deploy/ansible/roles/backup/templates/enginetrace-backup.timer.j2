@@ -1,0 +1,14 @@
+# 由 Ansible 管理，不要手动修改
+# 到时间就启动同名的 enginetrace-backup.service。看下次时间：systemctl list-timers enginetrace-backup
+[Unit]
+Description=Daily EngineTrace database backup
+
+[Timer]
+# 格式：年-月-日 时:分，* 表示每一个
+OnCalendar=*-*-* {{ backup_time }}
+# 到时间时服务器关着，就在开机后补做
+Persistent=true
+
+[Install]
+# 开机时开始计时
+WantedBy=timers.target

@@ -1,0 +1,52 @@
+---
+# 把数据库的备份复制到另一台机器：数据库服务器坏了，备份不会一起丢
+- name: Install rsync
+  ansible.builtin.apt:
+    name: rsync
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300
+
+- name: Create the directory for the copies
+  ansible.builtin.file:
+    path: "{{ backup_directory }}"
+    state: directory
+    owner: "{{ backup_copy_user }}"
+    mode: "0700"   # 备份里有全部生产数据，其他用户不能进入
+
+- name: Install the copy script
+  ansible.builtin.template:
+    src: enginetrace-backup-copy.sh.j2
+    dest: /usr/local/bin/enginetrace-backup-copy
+    owner: root
+    group: root
+    mode: "0755"   # 里面没有密码
+
+- name: Declare the copy service and its timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - enginetrace-backup-copy.service
+    - enginetrace-backup-copy.timer
+  notify: Restart the backup copy timer
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Make sure the copy timer is running and starts at boot
+  ansible.builtin.systemd_service:
+    name: enginetrace-backup-copy.timer
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# 真正复制一次，才知道 SSH 和权限有没有问题。平时失败没有人会看到，所以部署时就要发现
+- name: Check that the backups can be copied
+  ansible.builtin.systemd_service:
+    name: enginetrace-backup-copy.service
+    state: started
+  changed_when: false

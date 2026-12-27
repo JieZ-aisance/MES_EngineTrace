@@ -1,0 +1,19 @@
+# 由 Ansible 管理，不要手动修改
+# 立即备份一次：sudo systemctl start enginetrace-backup
+# 看结果：sudo journalctl -u enginetrace-backup -n 20
+[Unit]
+Description=EngineTrace database backup
+After=postgresql.service
+
+[Service]
+# 运行一次就结束，不像 API 那样一直运行。systemctl start 会等它结束，失败时返回错误
+Type=oneshot
+# PostgreSQL 的管理员用户，在本机登录不需要密码
+User=postgres
+ExecStart=/usr/local/bin/enginetrace-backup
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+# 没有 [Install]：开机时不运行，什么时候运行由 enginetrace-backup.timer 决定

@@ -1,0 +1,41 @@
+---
+# 由 database role 在安装 PostgreSQL 之后调用：postgres 用户和 pg_dump 来自 PostgreSQL 的安装包
+- name: Create the backup directory
+  ansible.builtin.file:
+    path: "{{ backup_directory }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"   # 备份里有全部生产数据，其他用户不能进入
+
+# postgres 用户只能执行，不能修改
+- name: Install the backup script
+  ansible.builtin.template:
+    src: enginetrace-backup.sh.j2
+    dest: /usr/local/bin/enginetrace-backup
+    owner: root
+    group: postgres
+    mode: "0750"
+
+- name: Declare the backup service and its timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - enginetrace-backup.service
+    - enginetrace-backup.timer
+  notify: Restart the backup timer
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+# 启动的是 timer，不是 service：现在只开始计时，不会马上备份
+- name: Make sure the backup timer is running and starts at boot
+  ansible.builtin.systemd_service:
+    name: enginetrace-backup.timer
+    state: started
+    enabled: true
+    daemon_reload: true

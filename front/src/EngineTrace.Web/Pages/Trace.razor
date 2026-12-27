@@ -1,0 +1,258 @@
+@page "/"
+@page "/trace/{SerialNumber}"
+@implements IDisposable
+@inject EngineTraceApi Api
+@inject NavigationManager Navigation
+
+@* F9：按 SN 查询履历（Phase 1 前端唯一的页面）
+   SN 放在地址里（/trace/SN-201）：可以刷新、收藏、把链接发给别人，浏览器的后退也能用 *@
+
+<PageTitle>@(SerialNumber is null ? "SN 追溯" : $"{SerialNumber} · SN 追溯") · EngineTrace</PageTitle>
+
+<PageHeader Title="缸体追溯" Subtitle="输入 SN，查看这块缸体在每道工序上的设备、人员、时间、测量值和判定结果。" />
+
+<form class="search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+    <input class="form-control mono" placeholder="输入 SN，如 SN-201" aria-label="SN"
+           @bind="input" @bind:event="oninput" />
+    @* 输入为空时不禁用按钮：解禁要等服务器往返一次，扫码枪"输入 + 回车"很快，按钮还禁用着，回车就会被浏览器忽略。
+       空输入由 SearchAsync 处理 *@
+    <button class="btn btn-et-primary" type="submit" disabled="@loading">
+        查询
+    </button>
+</form>
+
+@if (loading)
+{
+    <Notice Kind="NoticeKind.Loading">
+        正在查询 <span class="mono">@SerialNumber</span> …
+    </Notice>
+}
+else if (error is not null)
+{
+    <Notice Kind="NoticeKind.Error">@error</Notice>
+}
+else if (trace is null)
+{
+    <Notice Kind="NoticeKind.Hint">
+        还没有查询。可以先用 <span class="mono">back/src/EngineTrace.Api/*.http</span> 生成缸体并完成几道工序，再在这里输入它的 SN。
+    </Notice>
+}
+else
+{
+    <Card>
+        <div class="summary-head">
+            <div>
+                <div class="label">SN</div>
+                <div class="sn mono">@trace.SerialNumber</div>
+            </div>
+            <Badge Tone="StatusTone" Large="true">@trace.Status.ToText()</Badge>
+        </div>
+
+        @if (StatusHint is not null)
+        {
+            <p class="status-hint status-hint-@(trace.Status.ToString().ToLowerInvariant())">@StatusHint</p>
+        }
+
+        <dl class="facts">
+            <div><dt>工单号</dt><dd class="mono">@trace.WorkOrderNumber</dd></div>
+            <div><dt>产品型号</dt><dd>@trace.ProductModel</dd></div>
+            <div><dt>工艺路线</dt><dd class="mono">@trace.RoutingCode</dd></div>
+            <div><dt>毛坯批次</dt><dd class="mono">@trace.CastingBatchNumber</dd></div>
+            <div><dt>料架号</dt><dd class="mono">@(trace.RackNumber ?? "—")</dd></div>
+            @if (trace.ScrappedBy is { } inspector)
+            {
+                <div>
+                    <dt>报废判定</dt>
+                    <dd>@inspector.FullName <span class="muted mono">@inspector.EmployeeNumber</span>
+                        <div class="muted mono small">@DisplayText.Time(trace.ScrappedAt)</div></dd>
+                </div>
+            }
+        </dl>
+
+        <div class="stats">
+            <div class="stat"><span class="stat-value">@trace.Operations.Count</span><span class="stat-label">已开工工序</span></div>
+            <div class="stat ok"><span class="stat-value">@CountResult(InspectionResult.OK)</span><span class="stat-label">合格</span></div>
+            <div class="stat ng"><span class="stat-value">@CountResult(InspectionResult.NG)</span><span class="stat-label">不合格</span></div>
+            <div class="stat"><span class="stat-value">@trace.Operations.Count(o => !o.IsCompleted)</span><span class="stat-label">进行中</span></div>
+        </div>
+    </Card>
+
+    <Card Title="工序履历">
+        @if (trace.Operations.Count == 0)
+        {
+            <p class="muted mb-0">这块缸体还没有开工记录。</p>
+        }
+        else
+        {
+            <div class="et-table-wrap">
+                <table class="et-table">
+                    <thead>
+                        <tr>
+                            <th>工序</th>
+                            <th>名称</th>
+                            <th>记录方式</th>
+                            <th>设备</th>
+                            <th>人员</th>
+                            <th>开工</th>
+                            <th>完工</th>
+                            <th>用时</th>
+                            <th>结果</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var op in trace.Operations)
+                        {
+                            <tr class="@(op.Result == InspectionResult.NG ? "is-ng" : null)">
+                                <td class="op-code mono">@op.OperationCode</td>
+                                <td>@op.OperationName</td>
+                                <td class="muted">@op.RecordingMode.ToText()</td>
+                                <td><span class="mono">@op.Equipment.Code</span><div class="et-sub">@op.Equipment.Name</div></td>
+                                <td>@op.Employee.FullName<div class="et-sub mono">@op.Employee.EmployeeNumber</div></td>
+                                <td class="mono nowrap">@DisplayText.Time(op.StartedAt)</td>
+                                <td class="mono nowrap">@DisplayText.Time(op.EndedAt)</td>
+                                <td class="nowrap">@op.Duration()</td>
+                                <td><ResultBadge Result="op.Result" Pending="!op.IsCompleted" /></td>
+                            </tr>
+
+                            @if (op.Parameters.Count > 0)
+                            {
+                                <tr class="et-nested-row">
+                                    <td></td>
+                                    <td colspan="8">
+                                        <table class="et-subtable">
+                                            <thead>
+                                                <tr>
+                                                    <th>参数</th>
+                                                    <th>类型</th>
+                                                    <th class="num">实测值</th>
+                                                    <th>单位</th>
+                                                    <th class="num">合格范围</th>
+                                                    <th>判定</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var p in op.Parameters)
+                                                {
+                                                    <tr class="@(p.Result == InspectionResult.NG ? "is-ng" : null)">
+                                                        <td>@p.Name</td>
+                                                        <td class="muted">@p.Type.ToText()</td>
+                                                        <td class="num mono value">@p.Value()</td>
+                                                        <td class="muted">@(p.Unit ?? "—")</td>
+                                                        <td class="num mono">@p.Range()</td>
+                                                        <td><ResultBadge Result="p.Result" /></td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </Card>
+}
+
+@code {
+    // 来自地址 /trace/{SerialNumber}；在首页 "/" 时为 null
+    [Parameter] public string? SerialNumber { get; set; }
+
+    private string input = "";
+    private string? loadedSerialNumber;
+    private bool loading;
+    private string? error;
+    private EngineBlockTrace? trace;
+
+    // 新的查询开始时取消上一个还没返回的请求，避免旧结果覆盖新结果
+    private CancellationTokenSource? cts;
+
+    private BadgeTone StatusTone => trace?.Status switch
+    {
+        EngineBlockStatus.InProduction => BadgeTone.Info,
+        EngineBlockStatus.OnHold => BadgeTone.Warn,
+        EngineBlockStatus.Scrapped => BadgeTone.Ng,
+        EngineBlockStatus.ReadyForAssembly => BadgeTone.Ok,
+        _ => BadgeTone.None
+    };
+
+    private string? StatusHint => trace?.Status switch
+    {
+        EngineBlockStatus.OnHold => "有工序判定为不合格，缸体已自动挂起，不能继续开工，等待质检员处置。",
+        EngineBlockStatus.Scrapped => "质检员已判定报废。",
+        EngineBlockStatus.ReadyForAssembly => "全部工序合格，已放行，可以交付装配。",
+        _ => null
+    };
+
+    private int CountResult(InspectionResult result) =>
+        trace?.Operations.Count(o => o.Result == result) ?? 0;
+
+    // 地址变化时（输入新 SN、后退、直接打开链接）都会走到这里
+    protected override async Task OnParametersSetAsync()
+    {
+        if (SerialNumber == loadedSerialNumber)
+            return;
+
+        loadedSerialNumber = SerialNumber;
+
+        if (string.IsNullOrWhiteSpace(SerialNumber))
+        {
+            cts?.Cancel();
+            input = "";
+            loading = false;
+            error = null;
+            trace = null;
+            return;
+        }
+
+        input = SerialNumber;
+        await LoadAsync();
+    }
+
+    // 查询按钮：改地址，由 OnParametersSetAsync 去加载；同一个 SN 再点一次则直接刷新
+    private async Task SearchAsync()
+    {
+        var sn = input.Trim();
+        if (sn.Length == 0)
+            return;
+
+        if (sn == SerialNumber)
+            await LoadAsync();
+        else
+            Navigation.NavigateTo($"trace/{Uri.EscapeDataString(sn)}");
+    }
+
+    private async Task LoadAsync()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+
+        loading = true;
+        error = null;
+        trace = null;
+
+        try
+        {
+            trace = await Api.GetTraceAsync(SerialNumber!, token);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            return;   // 已经有新的查询接手了，这次的结果不再需要
+        }
+
+        loading = false;
+    }
+
+    public void Dispose()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+}

@@ -1,0 +1,22 @@
+﻿@inherits LayoutComponentBase
+
+<div class="shell">
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="">
+                <span class="brand-mark" aria-hidden="true">ET</span>
+                <span class="brand-name">EngineTrace</span>
+                <span class="brand-sub">MES · 缸体机加工追溯</span>
+            </a>
+
+            <nav class="topnav">
+                @* Phase 1 只有一个页面；以后加看板等页面时在这里加链接 *@
+                <NavLink href="">SN 追溯</NavLink>
+            </nav>
+        </div>
+    </header>
+
+    <main class="content">
+        @Body
+    </main>
+</div>

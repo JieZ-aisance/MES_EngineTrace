@@ -1,0 +1,105 @@
+# 变量名不要带点号：Rider 会把 {{a.b}} 当成"对象 a 的属性 b"，导致替换失败
+@host = http://localhost:5054
+
+### F1：接收工单（模拟 ERP 下达）。路线编号必须已存在（种子数据里是 EB-HR10-V1）；同一工单号再发一次返回 409
+POST {{host}}/work-orders
+Content-Type: application/json
+
+{
+  "orderNumber": "WO-20261210-001",
+  "productModel": "HR10",
+  "plannedQuantity": 50,
+  "routingCode": "EB-HR10-V1"
+}
+
+### F2：OP10 生成 SN（需要数据库里已有这张工单）
+POST {{host}}/engine-blocks
+Content-Type: application/json
+
+{
+  "workOrderNumber": "WO-20261129-001",
+  "serialNumber": "SN-001",
+  "castingBatchNumber": "CB-20261128-A"
+}
+
+### F3：开工（设备扫码后请求互锁）。startedAt 可省略，省略时用服务器时间
+# 生成 SN 不会自动记录 OP10，第一道要从 OP10 开工；之后每道工序都是"开工 → 完工"，不能跳序
+POST {{host}}/engine-blocks/SN-001/operations/OP10/start
+Content-Type: application/json
+
+{
+  "equipmentCode": "MC-10",
+  "employeeNumber": "E1001",
+  "startedAt": "2026-12-09T08:00:00+01:00"
+}
+
+### F4：完工，只记履历的工序（OP10–40 等）：不传参数。endedAt 可省略
+POST {{host}}/engine-blocks/SN-001/operations/OP10/complete
+Content-Type: application/json
+
+{
+  "endedAt": "2026-12-09T08:05:00+01:00"
+}
+
+### F4 + F5：完工，测量值判定（OP60）：只报名称和值，上下限由 MES 的工艺路线定义（油道 / 水道泄漏上限 2.0），超差即 NG，缸体自动挂起
+# 必须报全路线里定义的每一项：少报、多报、名称写错都返回 422
+POST {{host}}/engine-blocks/SN-001/operations/OP60/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "油道泄漏", "value": 1.2 },
+    { "name": "水道泄漏", "value": 0.8 }
+  ]
+}
+
+### F4：完工，工艺参数（OP130）：缸孔等级是文本值，只记录不判定；路线定义了 4 个缸孔，要报全
+POST {{host}}/engine-blocks/SN-001/operations/OP130/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "缸孔 1 等级", "textValue": "A" },
+    { "name": "缸孔 2 等级", "textValue": "B" },
+    { "name": "缸孔 3 等级", "textValue": "B" },
+    { "name": "缸孔 4 等级", "textValue": "A" }
+  ]
+}
+
+### F3：人工判定工序（OP170）只能由质检员开工：操作工 E1001 开工 → 422；改成质检员 E2001 → 200
+POST {{host}}/engine-blocks/SN-001/operations/OP170/start
+Content-Type: application/json
+
+{
+  "equipmentCode": "IS-170",
+  "employeeNumber": "E1001"
+}
+
+### F4：完工，人工判定（OP170）：质检员填 OK / NG。判定人就是开工人，记录在工序记录里
+POST {{host}}/engine-blocks/SN-001/operations/OP170/complete
+Content-Type: application/json
+
+{
+  "manualResult": "OK"
+}
+
+### F7：报废挂起件。只有质检员（E2001）能判；缸体必须是 OnHold。判定时间用服务器时间
+POST {{host}}/engine-blocks/SN-001/scrap
+Content-Type: application/json
+
+{
+  "employeeNumber": "E2001"
+}
+
+### F9：按 SN 查询履历（验收场景 4：查 FullFlow.http 跑过的 SN，能看到 18 道工序和 OP70 每颗螺栓的扭矩）
+GET {{host}}/engine-blocks/SN-102/trace
+
+### F8：放行，记录料架号。要求 OP10–OP180 全部合格完工（OP180 先开工、完工，再调这个）
+POST {{host}}/engine-blocks/SN-001/release
+Content-Type: application/json
+
+{
+  "rackNumber": "RK-007"
+}
+
+###

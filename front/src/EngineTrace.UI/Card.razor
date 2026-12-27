@@ -1,0 +1,14 @@
+@* 卡片：页面上的一块内容，标题可以不写 *@
+
+<section class="card-et">
+    @if (Title is not null)
+    {
+        <h2 class="card-title-et">@Title</h2>
+    }
+    @ChildContent
+</section>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

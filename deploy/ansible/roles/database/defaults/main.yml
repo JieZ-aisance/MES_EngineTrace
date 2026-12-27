@@ -1,0 +1,6 @@
+---
+# 默认值，可以在清单里覆盖。数据库名、用户和密码在 group_vars/all.yml 里
+database_postgresql_version: 16   # 和 docker-compose.yml 的版本一致
+
+# 是否写入演示用的主数据。正式工厂改成 false，录入自己的主数据
+database_load_demo_data: true

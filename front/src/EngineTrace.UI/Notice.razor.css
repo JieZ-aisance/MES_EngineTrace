@@ -1,0 +1,27 @@
+.notice {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.9rem 1.1rem;
+    border-radius: var(--et-radius-lg);
+    background: var(--et-surface);
+    border: 1px solid var(--et-border);
+    color: var(--et-muted);
+}
+
+    .notice.hint {
+        background: var(--et-blue-soft);
+        border-color: transparent;
+        color: var(--et-navy);
+    }
+
+    .notice.error {
+        background: var(--et-ng-soft);
+        border-color: transparent;
+        color: var(--et-ng);
+        font-weight: 500;
+    }
+
+    .notice .spinner-border {
+        color: var(--et-blue);
+    }

@@ -1,0 +1,13 @@
+# 由 Ansible 管理，不要手动修改
+[Unit]
+Description=Copy the EngineTrace backups every hour
+
+[Timer]
+# 不用固定的时间：虚拟机不会一直开着
+# 开机 5 分钟后复制一次，等数据库服务器启动，并补做错过的备份
+OnBootSec=5min
+# 之后每小时一次。上一次失败了也会再试
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

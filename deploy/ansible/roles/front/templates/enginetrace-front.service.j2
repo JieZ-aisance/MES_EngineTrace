@@ -1,0 +1,27 @@
+# 由 Ansible 管理，不要手动修改
+[Unit]
+Description=EngineTrace FRONT
+
+[Service]
+User={{ front_system_user }}
+WorkingDirectory=/opt/enginetrace/front
+EnvironmentFile=/etc/enginetrace/front.env
+ExecStart=/usr/bin/dotnet EngineTrace.Web.dll
+
+# 保存加密密钥的文件夹：重启后还是同一套密钥，仍能认出重启前发给浏览器的数据
+StateDirectory=enginetrace-front
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/enginetrace-front
+
+# 崩溃后等 5 秒自动重启
+Restart=always
+RestartSec=5
+# 限制权限：不能提升权限，不能修改系统文件，看不到 /home
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+# 开机时启动
+WantedBy=multi-user.target

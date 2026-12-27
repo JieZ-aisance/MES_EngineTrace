@@ -1,0 +1,27 @@
+# 由 Ansible 管理，不要手动修改
+
+  # 浏览器要求换成 WebSocket 时，Connection 写 upgrade；普通请求写 close
+  map $http_upgrade $connection_upgrade {
+      default upgrade;
+      ''      close;
+  }
+
+  server {
+      listen 80 default_server;
+
+      location / {
+          proxy_pass http://127.0.0.1:{{ front_port }};
+
+          # Blazor 要用 WebSocket。Nginx 默认不转发这个要求，所以要写明
+          proxy_http_version 1.1;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_upgrade;
+
+          # 浏览器用不了 WebSocket 时会改用长轮询：没有新消息时，前端最多等 90 秒才回复
+          # Nginx 默认 60 秒就切断，所以要设得更长
+          proxy_read_timeout 100s;
+
+          # 告诉前端用户输入的地址，否则它看到的是 127.0.0.1:5295
+          proxy_set_header Host $host;
+      }
+  }

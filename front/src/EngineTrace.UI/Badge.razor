@@ -1,0 +1,9 @@
+@* 状态标签。默认小号，用在表格里；Large 用在卡片标题旁 *@
+
+<span class="badge-et @Tone.ToString().ToLowerInvariant() @(Large ? "large" : null)">@ChildContent</span>
+
+@code {
+    [Parameter, EditorRequired] public BadgeTone Tone { get; set; }
+    [Parameter] public bool Large { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

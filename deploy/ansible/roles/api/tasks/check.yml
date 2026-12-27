@@ -1,0 +1,15 @@
+---
+# 单独一个文件：部署后要检查，恢复备份后（restore.yaml）也要检查
+# 查询一个不存在的缸体。API 回答"缸体 DEPLOY-CHECK 不存在"，就说明它已启动、能登录数据库、缸体相关的表已经建好
+# 不能只看 404：网址写错也是 404，所以还要检查内容。数据库不能用时返回 500
+# 失败时看日志：在应用服务器上执行 sudo journalctl -u enginetrace-api -n 50
+- name: Check that the API works and can query the database
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ api_port }}/engine-blocks/DEPLOY-CHECK/trace"
+    status_code: 404
+    return_content: true
+    timeout: 20
+  register: api_check
+  until: api_check.status == 404 and 'DEPLOY-CHECK' in (api_check.content | default(''))
+  retries: 10   # API 启动需要几秒
+  delay: 3

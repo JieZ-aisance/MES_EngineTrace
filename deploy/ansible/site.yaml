@@ -1,0 +1,69 @@
+---
+# 部署 EngineTrace。在 mes-control 的 ~/deploy/ansible 目录下执行：ansible-playbook site.yaml
+# 可以重复执行：已经是目标状态的任务显示 ok，不会改动
+# 回滚到旧版本：ansible-playbook site.yaml -e release=<版本>。只换程序，不会把数据库的表结构改回去
+- name: Choose the release
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Look for the release
+      ansible.builtin.stat:
+        path: "{{ release_directory }}/migrate.sql"
+      register: release_file
+
+    # 在改动服务器之前就停止
+    - name: Check that the release exists
+      ansible.builtin.assert:
+        that: release_file.stat.exists
+        fail_msg: "没有版本 {{ release }}。用 ls deploy/artifacts/releases 查看有哪些版本，或者先运行 deploy/app/publish.sh"
+        quiet: true
+
+    # 回滚以后再执行 playbook（例如改了配置），仍然部署这个旧版本，不会又装上有问题的新版本
+    - name: Remember the release for the next deployments
+      ansible.builtin.copy:
+        content: "{{ release }}\n"
+        dest: "{{ playbook_dir }}/../artifacts/releases/current"
+        mode: "0644"
+
+- name: Install the database server
+  hosts: db
+  become: true
+  roles:
+    - firewall
+    - database   # 里面会调用 backup：装好每天的备份以后，才建表
+
+- name: Install the application server
+  hosts: app
+  become: true
+  roles:
+    - firewall
+    - api
+    - front
+    - nginx
+  tasks:
+    # 放在最后：前面的检查都通过了才写。查看：cat /opt/enginetrace/release
+    - name: Record the deployed release
+      ansible.builtin.copy:
+        content: "{{ release }}\n"
+        dest: /opt/enginetrace/release
+        owner: root
+        group: root
+        mode: "0644"
+
+    # publish.sh 清理旧版本时，不会删除这个版本
+    - name: Remember which release works
+      ansible.builtin.copy:
+        content: "{{ release }}\n"
+        dest: "{{ playbook_dir }}/../artifacts/releases/deployed"
+        mode: "0644"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+# 放在最后：复制失败时（例如这台机器的硬盘满了），不能挡住应用的部署和紧急回滚
+# 清单里没有 backup 这一组时会跳过：备份只留在数据库服务器上
+- name: Install the copy of the backups
+  hosts: backup
+  become: true
+  roles:
+    - backup_copy

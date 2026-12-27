@@ -1,0 +1,4 @@
+---
+# 防火墙放行的 SSH 端口，默认和清单里 Ansible 连接用的端口相同
+# 只有经过端口转发、两边端口不同时才需要覆盖：填服务器上 sshd 真正监听的端口
+firewall_ssh_port: "{{ ansible_port | default(22) }}"

@@ -1,0 +1,25 @@
+@* 判定结果标记：OK 绿色、NG 红色；没有结果时显示"进行中"（工序还没完工）或"只记录"（参数没有上下限） *@
+
+@if (Result == InspectionResult.OK)
+{
+    <Badge Tone="BadgeTone.Ok">OK</Badge>
+}
+else if (Result == InspectionResult.NG)
+{
+    <Badge Tone="BadgeTone.Ng">NG</Badge>
+}
+else if (Pending)
+{
+    <Badge Tone="BadgeTone.Info">进行中</Badge>
+}
+else
+{
+    <Badge Tone="BadgeTone.None">只记录</Badge>
+}
+
+@code {
+    [Parameter] public InspectionResult? Result { get; set; }
+
+    // true：结果为空表示还没完工；false：结果为空表示只记录、不判定
+    [Parameter] public bool Pending { get; set; }
+}

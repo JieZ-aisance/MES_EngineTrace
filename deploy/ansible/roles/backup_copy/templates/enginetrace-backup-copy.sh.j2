@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# 由 Ansible 管理，不要手动修改
+# 把数据库服务器上的备份复制到这台机器，并删除过期的。由 enginetrace-backup-copy.timer 启动
+# 任何一条命令失败（例如数据库服务器关着），脚本马上停止，不会删除旧的备份
+set -euo pipefail
+umask 077
+
+{% set db = hostvars[groups['db'] | first] %}
+cd "{{ backup_directory }}"
+
+# 只复制这里还没有的 .dump。已经复制过来的不会被覆盖，也不会因为数据库服务器上删了就跟着删
+# sudo rsync：备份只有 postgres 用户能读
+rsync --recursive --times --ignore-existing --chmod=D700,F600 --timeout=60 \
+  --include='*.dump' --exclude='*' \
+  --rsync-path='sudo rsync' \
+  --rsh='ssh -p {{ db.ansible_port | default(22) }} -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new' \
+  '{{ db.ansible_user }}@{{ db.ansible_host }}:{{ backup_directory }}/' ./
+
+# 最新的 {{ backup_copy_keep_at_least }} 份一定留下，其余的超过 {{ backup_copy_keep_days }} 天才删除。名字里有时间，所以按名字排序就是按时间排序
+find . -maxdepth 1 -name '*.dump' | sort -r | tail -n +{{ backup_copy_keep_at_least + 1 }} |
+  while read -r old; do
+    find "$old" -mmin +{{ backup_copy_keep_days * 24 * 60 }} -delete
+  done
+
+echo "Backups on this machine: $(find . -maxdepth 1 -name '*.dump' | wc -l)"

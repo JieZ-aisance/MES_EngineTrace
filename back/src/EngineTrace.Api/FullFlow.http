@@ -1,0 +1,299 @@
+# 验收场景 1 + 4：正常流转，一块缸体从生成 SN 走完 OP10–OP180，最后放行；再按 SN 查询完整履历
+# 用法：先启动 API（http 配置，端口 5054）→ 改下面的 @sn 为一个没用过的 SN → 点文件顶部的 "Run All Requests in File"
+# 预期：生成 SN 返回 201，每个 start / complete 返回 200（complete 的 result 都是 OK），放行返回 204
+# 时间都不传，用服务器时间；设备编号和工号来自开发种子数据（DevDataSeeder）
+# 设备只报参数名称和值；类型、单位、上下限由 MES 工艺路线的参数规格定义，必须报全
+# 工单 WO-20261129-001 计划 10 件，每跑一次用掉一个名额
+
+@host = http://localhost:5054
+@sn = SN-107
+
+### 生成 SN（F2）
+POST {{host}}/engine-blocks
+Content-Type: application/json
+
+{ "workOrderNumber": "WO-20261129-001", "serialNumber": "{{sn}}", "castingBatchNumber": "CB-20261210-A" }
+
+### OP10 开工：定基准、粗铣，激光打码
+POST {{host}}/engine-blocks/{{sn}}/operations/OP10/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-10", "employeeNumber": "E1001" }
+
+### OP10 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP10/complete
+Content-Type: application/json
+
+{}
+
+### OP20 开工
+POST {{host}}/engine-blocks/{{sn}}/operations/OP20/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-20", "employeeNumber": "E1001" }
+
+### OP20 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP20/complete
+Content-Type: application/json
+
+{}
+
+### OP30 开工
+POST {{host}}/engine-blocks/{{sn}}/operations/OP30/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-30", "employeeNumber": "E1001" }
+
+### OP30 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP30/complete
+Content-Type: application/json
+
+{}
+
+### OP40 开工
+POST {{host}}/engine-blocks/{{sn}}/operations/OP40/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-40", "employeeNumber": "E1001" }
+
+### OP40 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP40/complete
+Content-Type: application/json
+
+{}
+
+### OP50 开工：中间清洗
+POST {{host}}/engine-blocks/{{sn}}/operations/OP50/start
+Content-Type: application/json
+
+{ "equipmentCode": "WS-50", "employeeNumber": "E1001" }
+
+### OP50 完工（工艺参数，只记录不判定）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP50/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "清洗液温度", "value": 60 },
+    { "name": "清洗压力", "value": 12 }
+  ]
+}
+
+### OP60 开工：中间试漏
+POST {{host}}/engine-blocks/{{sn}}/operations/OP60/start
+Content-Type: application/json
+
+{ "equipmentCode": "LT-60", "employeeNumber": "E1001" }
+
+### OP60 完工（测量值判定，路线定义的上限 2.0 cc/min）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP60/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "油道泄漏", "value": 1.2 },
+    { "name": "水道泄漏", "value": 0.8 }
+  ]
+}
+
+### OP70 开工：装主轴承盖，多轴拧紧
+POST {{host}}/engine-blocks/{{sn}}/operations/OP70/start
+Content-Type: application/json
+
+{ "equipmentCode": "TM-70", "employeeNumber": "E1001" }
+
+### OP70 完工（测量值判定：10 颗螺栓的扭矩和角度，共 20 项，必须报全；上下限由路线定义）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP70/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "螺栓 1 扭矩", "value": 52.4 },
+    { "name": "螺栓 1 角度", "value": 90.5 },
+    { "name": "螺栓 2 扭矩", "value": 53.1 },
+    { "name": "螺栓 2 角度", "value": 89.2 },
+    { "name": "螺栓 3 扭矩", "value": 52.8 },
+    { "name": "螺栓 3 角度", "value": 90.1 },
+    { "name": "螺栓 4 扭矩", "value": 51.9 },
+    { "name": "螺栓 4 角度", "value": 88.7 },
+    { "name": "螺栓 5 扭矩", "value": 52.6 },
+    { "name": "螺栓 5 角度", "value": 91.0 },
+    { "name": "螺栓 6 扭矩", "value": 53.4 },
+    { "name": "螺栓 6 角度", "value": 89.8 },
+    { "name": "螺栓 7 扭矩", "value": 52.2 },
+    { "name": "螺栓 7 角度", "value": 90.3 },
+    { "name": "螺栓 8 扭矩", "value": 52.9 },
+    { "name": "螺栓 8 角度", "value": 88.9 },
+    { "name": "螺栓 9 扭矩", "value": 53.0 },
+    { "name": "螺栓 9 角度", "value": 90.6 },
+    { "name": "螺栓 10 扭矩", "value": 52.5 },
+    { "name": "螺栓 10 角度", "value": 89.5 }
+  ]
+}
+
+### OP80 开工：缸孔粗化
+POST {{host}}/engine-blocks/{{sn}}/operations/OP80/start
+Content-Type: application/json
+
+{ "equipmentCode": "RG-80", "employeeNumber": "E1001" }
+
+### OP80 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP80/complete
+Content-Type: application/json
+
+{}
+
+### OP90 开工：预热、缸孔喷涂、冷却
+POST {{host}}/engine-blocks/{{sn}}/operations/OP90/start
+Content-Type: application/json
+
+{ "equipmentCode": "CT-90", "employeeNumber": "E1001" }
+
+### OP90 完工（工艺参数，只记录不判定）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP90/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "预热温度", "value": 117 },
+    { "name": "喷涂时间", "value": 45 }
+  ]
+}
+
+### OP100 开工
+POST {{host}}/engine-blocks/{{sn}}/operations/OP100/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-100", "employeeNumber": "E1001" }
+
+### OP100 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP100/complete
+Content-Type: application/json
+
+{}
+
+### OP110 开工
+POST {{host}}/engine-blocks/{{sn}}/operations/OP110/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-110", "employeeNumber": "E1001" }
+
+### OP110 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP110/complete
+Content-Type: application/json
+
+{}
+
+### OP120 开工：精镗缸孔
+POST {{host}}/engine-blocks/{{sn}}/operations/OP120/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-120", "employeeNumber": "E1001" }
+
+### OP120 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP120/complete
+Content-Type: application/json
+
+{}
+
+### OP130 开工：珩磨、分级
+POST {{host}}/engine-blocks/{{sn}}/operations/OP130/start
+Content-Type: application/json
+
+{ "equipmentCode": "HN-130", "employeeNumber": "E1001" }
+
+### OP130 完工（工艺参数：缸孔等级是文本值）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP130/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "缸孔 1 等级", "textValue": "A" },
+    { "name": "缸孔 2 等级", "textValue": "B" },
+    { "name": "缸孔 3 等级", "textValue": "B" },
+    { "name": "缸孔 4 等级", "textValue": "A" }
+  ]
+}
+
+### OP140 开工：最终清洗
+POST {{host}}/engine-blocks/{{sn}}/operations/OP140/start
+Content-Type: application/json
+
+{ "equipmentCode": "WS-140", "employeeNumber": "E1001" }
+
+### OP140 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP140/complete
+Content-Type: application/json
+
+{}
+
+### OP150 开工：测量
+POST {{host}}/engine-blocks/{{sn}}/operations/OP150/start
+Content-Type: application/json
+
+{ "equipmentCode": "MS-150", "employeeNumber": "E1001" }
+
+### OP150 完工（测量值判定：4 个缸孔直径 + 曲轴孔直径，公差由路线定义）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP150/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "缸孔 1 直径", "value": 80.004 },
+    { "name": "缸孔 2 直径", "value": 80.002 },
+    { "name": "缸孔 3 直径", "value": 79.998 },
+    { "name": "缸孔 4 直径", "value": 80.005 },
+    { "name": "曲轴孔直径", "value": 62.001 }
+  ]
+}
+
+### OP160 开工：装堵塞、最终试漏
+POST {{host}}/engine-blocks/{{sn}}/operations/OP160/start
+Content-Type: application/json
+
+{ "equipmentCode": "LT-160", "employeeNumber": "E1001" }
+
+### OP160 完工（测量值判定）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP160/complete
+Content-Type: application/json
+
+{
+  "parameters": [
+    { "name": "最终泄漏", "value": 0.6 }
+  ]
+}
+
+### OP170 开工：裂纹检测、目视检查。人工判定工序只能由质检员（E2001）开工，换成操作工会返回 422
+POST {{host}}/engine-blocks/{{sn}}/operations/OP170/start
+Content-Type: application/json
+
+{ "equipmentCode": "IS-170", "employeeNumber": "E2001" }
+
+### OP170 完工（人工判定）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP170/complete
+Content-Type: application/json
+
+{ "manualResult": "OK" }
+
+### OP180 开工：最终扫码
+POST {{host}}/engine-blocks/{{sn}}/operations/OP180/start
+Content-Type: application/json
+
+{ "equipmentCode": "SC-180", "employeeNumber": "E1001" }
+
+### OP180 完工（只记履历）
+POST {{host}}/engine-blocks/{{sn}}/operations/OP180/complete
+Content-Type: application/json
+
+{}
+
+### 放行（F8）：预期 204，状态变为 ReadyForAssembly
+POST {{host}}/engine-blocks/{{sn}}/release
+Content-Type: application/json
+
+{ "rackNumber": "RK-007" }
+
+### 验收场景 4：追溯查询（F9）→ 200
+# 预期：status = ReadyForAssembly，rackNumber = RK-007，operations 有 18 道（OP10–OP180，按顺序），
+# 每道都有设备、人员、开工 / 完工时间和结果；OP70 的 parameters 里有每颗螺栓的扭矩和角度
+GET {{host}}/engine-blocks/{{sn}}/trace

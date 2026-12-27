@@ -1,0 +1,108 @@
+# 验收场景 2：质量门禁。OP60 泄漏超差 → 自动挂起 → 开工 OP70 被拒 → 质检员判定报废
+# 用法：先启动 API → 改下面的 @sn 为一个没用过的 SN → "Run All Requests in File"
+# 预期见每个请求上方的注释
+
+@host = http://localhost:5054
+@sn = SN-201
+
+### 生成 SN → 201
+POST {{host}}/engine-blocks
+Content-Type: application/json
+
+{ "workOrderNumber": "WO-20261129-001", "serialNumber": "{{sn}}", "castingBatchNumber": "CB-20261210-B" }
+
+### OP10 开工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP10/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-10", "employeeNumber": "E1001" }
+
+### OP10 完工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP10/complete
+Content-Type: application/json
+
+{}
+
+### OP20 开工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP20/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-20", "employeeNumber": "E1001" }
+
+### OP20 完工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP20/complete
+Content-Type: application/json
+
+{}
+
+### OP30 开工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP30/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-30", "employeeNumber": "E1001" }
+
+### OP30 完工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP30/complete
+Content-Type: application/json
+
+{}
+
+### OP40 开工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP40/start
+Content-Type: application/json
+
+{ "equipmentCode": "MC-40", "employeeNumber": "E1001" }
+
+### OP40 完工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP40/complete
+Content-Type: application/json
+
+{}
+
+### OP50 开工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP50/start
+Content-Type: application/json
+
+{ "equipmentCode": "WS-50", "employeeNumber": "E1001" }
+
+### OP50 完工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP50/complete
+Content-Type: application/json
+
+{ "parameters": [ { "name": "清洗液温度", "value": 60 }, { "name": "清洗压力", "value": 12 } ] }
+
+### OP60 开工 → 200
+POST {{host}}/engine-blocks/{{sn}}/operations/OP60/start
+Content-Type: application/json
+
+{ "equipmentCode": "LT-60", "employeeNumber": "E1001" }
+
+### OP60 完工，油道泄漏 3.5 超过路线定义的上限 2.0 → 200，"result": "NG"，"blockStatus": "OnHold"
+POST {{host}}/engine-blocks/{{sn}}/operations/OP60/complete
+Content-Type: application/json
+
+{ "parameters": [ { "name": "油道泄漏", "value": 3.5 }, { "name": "水道泄漏", "value": 0.8 } ] }
+
+### 挂起件开工 OP70 → 422，缸体当前状态为 OnHold，不能开工
+POST {{host}}/engine-blocks/{{sn}}/operations/OP70/start
+Content-Type: application/json
+
+{ "equipmentCode": "TM-70", "employeeNumber": "E1001" }
+
+### 操作工判报废 → 422，只有质检员能判定报废
+POST {{host}}/engine-blocks/{{sn}}/scrap
+Content-Type: application/json
+
+{ "employeeNumber": "E1001" }
+
+### 质检员判报废 → 204
+POST {{host}}/engine-blocks/{{sn}}/scrap
+Content-Type: application/json
+
+{ "employeeNumber": "E2001" }
+
+### 再报废一次 → 422，当前状态为 Scrapped，不能报废
+POST {{host}}/engine-blocks/{{sn}}/scrap
+Content-Type: application/json
+
+{ "employeeNumber": "E2001" }
