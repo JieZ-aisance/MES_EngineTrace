@@ -661,3 +661,22 @@ commit：写这段时未提交，和 D35、D36 一起。没有改软件。
 
 - **没有重做**：D35 的复制失败、D36 的真正回滚、三台关机再开机，用的是 Julie 的结果。
 - **还没做**：从零部署一次；P6（`docs/deploiement.md` 没写只用 HTTP、API 只监听本机）；README「发布方式」。
+
+## 2026-12-27 Julie → Louis、Guillaume、Jie：从零部署一次，通过
+
+commit：dev @ 9b9bf81（已合并到 `main`）。没有改代码。
+
+删除了 `mes-control`、`mes-app`、`mes-db`，并移走 `deploy/artifacts/`（清单、密码、旧版本），然后按 README 的顺序执行。中间没有手动修复任何问题。
+
+| 步骤 | 结果 |
+|------|------|
+| `create-vms.sh` | 成功，96 秒 |
+| `publish.sh` | 成功，9 秒 |
+| `site.yaml` | 成功，44 秒；第二次四个都是 `changed=0`。防火墙先启用、再装其他组件，没有问题 |
+| `demo-data.yaml` 写入空的数据库 | `changed=1`，写入 93 次；第二次 `changed=0` |
+| 在新的数据库服务器上，用 Mac 上的备份恢复 | 10 张表的内容和旧服务器上完全相同；之后 `site.yaml` 是 `changed=0` |
+| 从 Mac 连端口 | 只有两台的 22 和 `mes-app` 的 80 能连 |
+
+- 数据库密码重新生成了，IP 也变了（`mes-app` .13，`mes-db` .14），都不需要手动改。
+- **条件和新用户不完全一样**：用的是 Jie 的仓库，NuGet 包和 Ubuntu 镜像可能已有缓存，所以新用户第一次会更慢。全新 clone 的编译在 G3 单独测过。
+- **没有测**：Linux 或 Windows 电脑，Intel 芯片的 Mac。

@@ -1,12 +1,106 @@
-# MES_EnginTrace
+# MES_EngineTrace
 
-## intro
+### 作者: 赵婕
+### Updated: 2026-12-28
 
-汽车动力总成部门是汽车生产主机厂的核心部门。本demo来模拟一个应用于汽车动力总成部门，发动机缸体缸盖铁铸毛坯件来料后，进行通过生产线进行精加工的过程中使用的Mes软件。
+- [MES_EngineTrace](#project-gitlet)
+   * [Introduction](#introduction)
+   * [Démarche de développement](#developpement)
+   * [Démarche de déploiement](#deploiement)
+   * [Démarrage rapide](#demarrage)
+   * [Les références et les utiles](#utiles)
 
-## Quick start
 
-### 方式 1：在自己的电脑上试用
+<a id="introduction"></a>
+## Introduction
+MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线使用的 MES 软件。
+范围从铝合金铸造毛坯上线开始，到缸体加工完成、检验放行、可以送去装配为止。
+按照 ISA-95 的分层（第 0 到第 4 层），MES 属于第 3 层，位于 ERP和设备的监控与控制层之间。
+它接收 ERP 下达的生产订单和物料信息，向设备下发加工任务和工艺参数，采集加工结果并按 SN 追溯，再把完工、报废等汇总结果报给 ERP。
+
+本项目的技术栈如下
+- 数据库：采用postgreSQL，通过ef core（npgsql）和后端通信。
+- 后端： 采用N-tier架构，共分为4层，按照依赖关系从被依赖到依赖分别是domain层，persistecen层，application层，以及api层。采用DDD 充血模式建模。
+- 前端 ： 采用blazor server。在这个架构下，插件不只加新页面，还能扩展已有页面。
+- 部署 ： ansible部署到装有linux系统的虚拟机集群，一台虚拟机mes-db部署数据库，一台虚拟机mes-app部署前后端，还有一台虚拟机mes- control作为控制节点。
+此外，因为linux图形化系统占用内存较多，我们使用本地电脑模仿工厂工位电脑。
+
+
+本项目的结构如下
+
+```
+.
+├── back/                                 
+│   ├── src/
+│   │   ├── EngineTrace.Api/              
+│   │   ├── EngineTrace.Application/     
+│   │   ├── EngineTrace.Persistence/      
+│   │   └── EngineTrace.Domain/           
+│   └── tests/
+│       ├── EngineTrace.Architecture.Tests/   
+│       ├── EngineTrace.Application.Tests/
+│       ├── EngineTrace.Domain.Tests/
+│       └── EngineTrace.Persistence.Tests/
+├── front/                                
+│   └── src/
+│       ├── EngineTrace.Web/              
+│       └── EngineTrace.UI/               
+├── deploy/                              
+│   ├── ansible/                          
+│   ├── app/                              
+│   ├── db/                            
+│   ├── demo/                      
+│   └── vm/                             
+└── docs/                                 
+```
+
+
+
+<a id="developpement"></a>
+## Démarche de développement
+> 这里写每一阶段做了什么工作，不用写怎么做的。
+
+- 第一阶段: 完成mes最小功能，一个缸体从 OP10 打码生成 SN，到 OP180 放行，每道工序在什么设备上做、结果如何、关键数据是多少，都能按 SN查出来。工序不合格时，这件缸体会被挂起，不能流到下一道。
+
+- 第二阶段: 插件，例如刀具库管理等，动态加载到运行时。
+
+- 第三阶段MCP辅助生成生产报告，提供优化建议，做智慧产线。
+
+
+
+<a id="deploiement"></a>
+## Démarche de déploiement
+> 用自己创建虚拟机的方式模拟工厂部署
+
+
+
+
+<a id="demarrage"></a>
+## Démarrage rapide
+
+### 在自己的电脑上试用
+1. 克隆仓库，并进入根目录：
+  ```bash
+  git clone git@github.com:JieZ-aisance/MES_EnginTrace.git
+  cd MES_EnginTrace
+  ```
+
+2. 在仓库根目录打开终端，复制下面整段，粘贴后按回车：
+
+```bash
+  (
+    set -e
+    trap 'kill 0' INT EXIT
+    [ -f .env ] || cp .env.example .env
+    docker compose up -d --wait
+    dotnet build back/src/EngineTrace.Api
+    dotnet build front/src/EngineTrace.Web
+    dotnet run --no-build --project back/src/EngineTrace.Api --launch-profile http &
+    curl -s -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:5054
+    python3 deploy/demo/load-demo-data.py
+    dotnet run --no-build --project front/src/EngineTrace.Web --launch-profile http
+  )
+  ```
 
 需要先安装：[Docker](https://docs.docker.com/get-started/get-docker/)（Docker Compose 2.23.1 或更新的版本，用 `docker compose version` 查看）、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。下面的命令都在仓库根目录执行。
 
@@ -169,6 +263,15 @@ multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/b
 - 两台服务器都**专门给 EngineTrace 使用**：playbook 会启用防火墙，同一台服务器上的其他服务会断开。应用服务器只放行 SSH 和 80 端口；数据库服务器只放行 SSH 和来自应用服务器的 5432 端口
 - 清单里的 `backup` 组是存放备份副本的机器，目前要和运行 Ansible 的是同一台。不写这一组，备份就只在数据库服务器上
 - SSH 不是 22 端口时，在清单里填 `ansible_port`，防火墙会放行这个端口
+
+
+
+
+
+<a id="utiles"></a>
+## Les références et les utiles
+
+
 
 ## 架构
 
