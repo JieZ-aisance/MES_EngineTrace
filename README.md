@@ -7,6 +7,7 @@
    * [Introduction](#introduction)
    * [Démarche de développement](#developpement)
    * [Démarche de déploiement](#deploiement)
+   * [Maintenace](#maintenance)
    * [Démarrage rapide](#demarrage)
    * [Les références et les utiles](#utiles)
 
@@ -22,6 +23,7 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 - 数据库：采用postgreSQL，通过ef core（npgsql）和后端通信。
 - 后端： 采用N-tier架构，共分为4层，按照依赖关系从被依赖到依赖分别是domain层，persistecen层，application层，以及api层。采用DDD 充血模式建模。
 - 前端 ： 采用blazor server。在这个架构下，插件不只加新页面，还能扩展已有页面。
+- 发布：依赖框架发布，运行时ASP.NET Core Runtime 10由ansible单独安装在相关虚拟机上。跨平台可用。
 - 部署 ： ansible部署到装有linux系统的虚拟机集群，一台虚拟机mes-db部署数据库，一台虚拟机mes-app部署前后端，还有一台虚拟机mes- control作为控制节点。
 此外，因为linux图形化系统占用内存较多，我们使用本地电脑模仿工厂工位电脑。
 
@@ -64,101 +66,55 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
 - 第二阶段: 插件，例如刀具库管理等，动态加载到运行时。
 
-- 第三阶段MCP辅助生成生产报告，提供优化建议，做智慧产线。
-
-
+- 第三阶段: AI Agent功能融入后端。MCP辅助生成生产报告，提供优化建议，做智慧产线。
+- 
 
 <a id="deploiement"></a>
-## Démarche de déploiement
+## Démarche de déploiement(模拟工厂内网)
 > 用自己创建虚拟机的方式模拟工厂部署
 
+### 虚拟机集群概况
+- 操作系统Linux Ubuntu 24.04 
+- 共三台虚拟机：
+   - mes-control： 安装ansible管部署，备份存储。
+   - mes-app：安装firmwall，前端，Nginx，后端api。
+   - mes-db： 防火墙，数据库，每日自动备份。
 
-
-
-<a id="demarrage"></a>
-## Démarrage rapide
-
-### 在自己的电脑上试用
-1. 克隆仓库，并进入根目录：
+### 启动步骤
+克隆仓库，并进入根目录：
   ```bash
   git clone git@github.com:JieZ-aisance/MES_EnginTrace.git
   cd MES_EnginTrace
   ```
 
-2. 在仓库根目录打开终端，复制下面整段，粘贴后按回车：
-
-```bash
-  (
-    set -e
-    trap 'kill 0' INT EXIT
-    [ -f .env ] || cp .env.example .env
-    docker compose up -d --wait
-    dotnet build back/src/EngineTrace.Api
-    dotnet build front/src/EngineTrace.Web
-    dotnet run --no-build --project back/src/EngineTrace.Api --launch-profile http &
-    curl -s -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:5054
-    python3 deploy/demo/load-demo-data.py
-    dotnet run --no-build --project front/src/EngineTrace.Web --launch-profile http
-  )
-  ```
-
-需要先安装：[Docker](https://docs.docker.com/get-started/get-docker/)（Docker Compose 2.23.1 或更新的版本，用 `docker compose version` 查看）、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。下面的命令都在仓库根目录执行。
-
-1. 启动数据库
-
-   ```bash
-   cp .env.example .env
-   docker compose up -d
-   ```
-
-2. 启动后端 API（终端 1）。第一次启动会自动建表，并写入演示用的工艺路线、设备、人员和工单
-
-   ```bash
-   dotnet run --project back/src/EngineTrace.Api --launch-profile http
-   ```
-
-3. 启动前端（终端 2）
-
-   ```bash
-   dotnet run --project front/src/EngineTrace.Web --launch-profile http
-   ```
-
-4. 生成一块演示缸体：刚建好的数据库里没有缸体。用 Rider、Visual Studio 或 VS Code（安装 REST Client 插件）打开
-   `back/src/EngineTrace.Api/FullFlow.http`，按顺序执行全部请求，缸体 `SN-107` 会走完 OP10–OP180 并放行
-
-5. 在浏览器打开 http://localhost:5295 ，查询 `SN-107`
-
-停止：在两个终端里按 `Ctrl+C`，再执行 `docker compose down`（数据会保留）。
-
-### 方式 2：部署到虚拟机（模拟工厂内网）
-
 需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
 
+#### 部署
 1. 创建 3 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
 
    ```bash
    deploy/vm/create-vms.sh
    ```
 
-2. 准备发布：生成建表脚本，并编译 API 和前端，放进 `deploy/artifacts/releases/` 里一个新的文件夹。每次发布新版本都要重新运行；保留最近 5 个版本和正在使用的版本，用来回滚
+2. 准备发布：编译好文件给服务器（mes-app）运行
 
    ```bash
    deploy/app/publish.sh
    ```
 
-3. 在 `mes-control` 上执行 playbook（可以重复执行）
+3. 一键部署
 
    ```bash
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml'
    ```
-
-4. 查 `mes-app` 的 IP（`IPv4` 那一列），然后在浏览器打开 `http://<mes-app 的 IP>/`
-
+   
+#### 查看效果
+4. 查看虚拟机的IP，本机扮演工厂工位电脑，本机浏览器打开mes-app所在的IP地址，
    ```bash
    multipass list
    ```
 
-5. 可选：写入演示数据（1 张工单、4 块缸体，可以重复执行），然后在页面上查询下面的 SN。**只用于演示环境**：写入后网站上没有删除功能
+5. 写入演示数据（1 张工单、4 块缸体，可以重复执行），然后在页面上查询下面的 SN。
 
    ```bash
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook demo-data.yaml'
@@ -173,9 +129,12 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
    不执行这一步，查询任何 SN 都会显示"不存在"，这是正常的
 
-虚拟机的 IP 变化后（例如重建了虚拟机），要按顺序重跑第 1 步和第 3 步：第 1 步更新 Ansible 清单，第 3 步更新数据库的访问规则，并删除旧 IP 的防火墙规则。
+虚拟机的 IP 变化后（例如重建了虚拟机），要按顺序重跑第 1 步和第 3 步
 
-谁能访问数据库的 5432 端口，只由 Ansible 清单决定：手动加的防火墙规则，下次执行 playbook 时会被删除。
+
+<a id="maintenance"></a>
+## Maintenance 
+
 
 API 只监听 `mes-app` 本机，从外面连不到。检查它是否正常（应该显示"缸体 TEST 不存在"，说明 API 查过数据库了）：
 
@@ -241,8 +200,8 @@ multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/b
 - `mes-db` 上没有这个文件时，会用 `mes-control` 上的副本；也没有时，用自己放进 `deploy/backups/`（不进 git）的文件
 - **当前的数据库已经损坏**：替换前的那次备份会失败，恢复也会停止，这时网站继续用原来的数据库。确认已经损坏后，在命令里加上 `-e restore_skip_backup=true` 再执行一次。损坏的数据库会改名保留（`engintrace_broken_<时间>`），不会删除
 - **最后的 API 检查失败**：这时网站已经在用恢复的数据，原来的数据在 `/var/backups/enginetrace` 里时间最新的那个文件里（跳过备份时没有）
-  - 备份比当前程序旧：继续执行第 3 步，补上新的表结构
-  - 选错了备份：用时间最新的那个文件再恢复一次
+    - 备份比当前程序旧：继续执行第 3 步，补上新的表结构
+    - 选错了备份：用时间最新的那个文件再恢复一次
 - **中途断开**（例如按了 `Ctrl+C`）：API 可能一直停着。执行第 3 步，它会启动 API；然后重新恢复
 - 数据库服务器是新的，或者数据库已经不存在：先执行第 3 步（`site.yaml`），再恢复
 - 备份比当前程序旧（之后改过表结构）：恢复以后再执行一次第 3 步，补上新的表结构。如果是为了配合回滚的旧程序，看上面回滚的三步
@@ -263,6 +222,70 @@ multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/b
 - 两台服务器都**专门给 EngineTrace 使用**：playbook 会启用防火墙，同一台服务器上的其他服务会断开。应用服务器只放行 SSH 和 80 端口；数据库服务器只放行 SSH 和来自应用服务器的 5432 端口
 - 清单里的 `backup` 组是存放备份副本的机器，目前要和运行 Ansible 的是同一台。不写这一组，备份就只在数据库服务器上
 - SSH 不是 22 端口时，在清单里填 `ansible_port`，防火墙会放行这个端口
+
+
+
+
+
+
+
+
+<a id="demarrage"></a>
+## Démarrage rapide
+
+### 在自己的电脑上试用
+1. 克隆仓库，并进入根目录：
+  ```bash
+  git clone git@github.com:JieZ-aisance/MES_EnginTrace.git
+  cd MES_EnginTrace
+  ```
+
+2. 在仓库根目录打开终端，复制下面整段，粘贴后按回车：
+
+```bash
+  (
+    set -e
+    trap 'kill 0' INT EXIT
+    [ -f .env ] || cp .env.example .env
+    docker compose up -d --wait
+    dotnet build back/src/EngineTrace.Api
+    dotnet build front/src/EngineTrace.Web
+    dotnet run --no-build --project back/src/EngineTrace.Api --launch-profile http &
+    curl -s -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:5054
+    python3 deploy/demo/load-demo-data.py
+    dotnet run --no-build --project front/src/EngineTrace.Web --launch-profile http
+  )
+  ```
+
+需要先安装：[Docker](https://docs.docker.com/get-started/get-docker/)（Docker Compose 2.23.1 或更新的版本，用 `docker compose version` 查看）、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。下面的命令都在仓库根目录执行。
+
+1. 启动数据库
+
+   ```bash
+   cp .env.example .env
+   docker compose up -d
+   ```
+
+2. 启动后端 API（终端 1）。第一次启动会自动建表，并写入演示用的工艺路线、设备、人员和工单
+
+   ```bash
+   dotnet run --project back/src/EngineTrace.Api --launch-profile http
+   ```
+
+3. 启动前端（终端 2）
+
+   ```bash
+   dotnet run --project front/src/EngineTrace.Web --launch-profile http
+   ```
+
+4. 生成一块演示缸体：刚建好的数据库里没有缸体。用 Rider、Visual Studio 或 VS Code（安装 REST Client 插件）打开
+   `back/src/EngineTrace.Api/FullFlow.http`，按顺序执行全部请求，缸体 `SN-107` 会走完 OP10–OP180 并放行
+
+5. 在浏览器打开 http://localhost:5295 ，查询 `SN-107`
+
+停止：在两个终端里按 `Ctrl+C`，再执行 `docker compose down`（数据会保留）。
+
+
 
 
 
