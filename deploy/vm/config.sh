@@ -1,10 +1,10 @@
 # 虚拟机的名称和配置，由 create-vms.sh 和 delete-vms.sh 读取
 # 不用改文件，用环境变量就能覆盖，如：K8S_MEMORY=3G deploy/vm/create-vms.sh
 
-CONTROL_VM="${CONTROL_VM:-mes-control}"   # 运行 Ansible，管理另外三台；存放备份的另一份
+CONTROL_VM="${CONTROL_VM:-mes-control}"       # 运行 Ansible，管理另外三台；存放备份的另一份
 K8S_SERVER_VM="${K8S_SERVER_VM:-mes-k8s-1}"   # K8s 控制节点，也运行前端和 API
 K8S_AGENT_VM="${K8S_AGENT_VM:-mes-k8s-2}"     # K8s 工作节点，运行前端和 API 的第二个副本
-DB_VM="${DB_VM:-mes-db}"                  # PostgreSQL
+DB_VM="${DB_VM:-mes-db}"                      # PostgreSQL
 
 UBUNTU_VERSION="${UBUNTU_VERSION:-24.04}"
 
