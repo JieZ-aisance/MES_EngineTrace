@@ -1,0 +1,22 @@
+---
+# 内部使用，不需要覆盖
+k3s_is_server: "{{ inventory_hostname in groups['k8s_server'] }}"
+k3s_server_host: "{{ groups['k8s_server'] | first }}"   # kubectl 命令都在控制节点上执行
+k3s_service: "{{ 'k3s' if k3s_is_server else 'k3s-agent' }}"
+
+# 集群内部的两个网段，K8s 的默认值：pod 的 IP，和 Service 的 IP
+k3s_internal_networks:
+  - 10.42.0.0/16
+  - 10.43.0.0/16
+
+# 只对其他节点开放的端口
+k3s_node_ports: >-
+  {{ [['8472', 'udp'], ['10250', 'tcp']] + ([['6443', 'tcp']] if k3s_is_server else []) }}
+# 8472   不同节点上的 pod 互相通信
+# 10250  控制节点向其他节点要日志和监控数据
+# 6443   K8s 的管理接口，只在控制节点上
+
+# 应该有的规则：[[来源 IP, 端口, 协议], ...]
+k3s_node_rules: >-
+  {{ groups['k8s'] | difference([inventory_hostname]) | map('extract', hostvars, 'ansible_host')
+     | product(k3s_node_ports) | map('flatten') | list }}

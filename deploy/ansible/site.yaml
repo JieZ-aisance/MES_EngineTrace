@@ -32,33 +32,12 @@
     - firewall
     - database   # 里面会调用 backup：装好每天的备份以后，才建表
 
-- name: Install the application server
-  hosts: app
+- name: Install the Kubernetes cluster
+  hosts: k8s_server   # 工作节点以后再加入，那时改成 k8s
   become: true
   roles:
     - firewall
-    - api
-    - front
-    - nginx
-  tasks:
-    # 放在最后：前面的检查都通过了才写。查看：cat /opt/enginetrace/release
-    - name: Record the deployed release
-      ansible.builtin.copy:
-        content: "{{ release }}\n"
-        dest: /opt/enginetrace/release
-        owner: root
-        group: root
-        mode: "0644"
-
-    # publish.sh 清理旧版本时，不会删除这个版本
-    - name: Remember which release works
-      ansible.builtin.copy:
-        content: "{{ release }}\n"
-        dest: "{{ playbook_dir }}/../artifacts/releases/deployed"
-        mode: "0644"
-      delegate_to: localhost
-      become: false
-      run_once: true
+    - k3s
 
 # 放在最后：复制失败时（例如这台机器的硬盘满了），不能挡住应用的部署和紧急回滚
 # 清单里没有 backup 这一组时会跳过：备份只留在数据库服务器上

@@ -1,0 +1,14 @@
+# 由 Ansible 管理，不要手动修改
+# 每一行相当于一个启动参数，例如 node-name 就是 k3s server --node-name=...
+node-name: {{ inventory_hostname }}
+node-ip: {{ ansible_host }}
+{% if k3s_is_server %}
+# 管理员的登录文件 /etc/rancher/k3s/k3s.yaml，只有 root 能读，所以 kubectl 前面要加 sudo
+write-kubeconfig-mode: "0600"
+# Secret（例如数据库密码）在磁盘上加密保存。默认不加密
+secrets-encryption: true
+{% else %}
+# 加入哪个集群，和加入时用的密码
+server: https://{{ hostvars[k3s_server_host].ansible_host }}:6443
+token: {{ k3s_token.content | b64decode | trim }}
+{% endif %}

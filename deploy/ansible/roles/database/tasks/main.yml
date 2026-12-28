@@ -10,7 +10,7 @@
     cache_valid_time: 3600
     lock_timeout: 300      # 新虚拟机可能正在自动更新，最多等 5 分钟
 
-# ---------- 2. 网络：只有应用服务器能连接数据库 ----------
+# ---------- 2. 网络：只有 K8s 节点能连接数据库 ----------
 # PostgreSQL 默认只接受本机连接，要让它监听网卡
 - name: Listen on the network
   ansible.builtin.copy:
@@ -24,26 +24,27 @@
   notify: Restart PostgreSQL
 
 # 第一道限制：PostgreSQL 自己的规则，决定谁可以用哪个用户登录哪个库
-- name: Allow the application server to log in
+# 容器连接外面的机器时，来源 IP 会换成它所在节点的 IP，所以这里写节点的 IP
+- name: Allow the Kubernetes nodes to log in
   ansible.builtin.blockinfile:
     path: "/etc/postgresql/{{ database_postgresql_version }}/main/pg_hba.conf"
     marker: "# {mark} EngineTrace (Ansible)"
     block: |
-      {% for host in groups['app'] %}
+      {% for host in groups['k8s'] %}
       host {{ database_name }} {{ database_user }} {{ hostvars[host].ansible_host }}/32 scram-sha-256
       {% endfor %}
   notify: Reload PostgreSQL
 
 # 第二道限制：防火墙，其他机器连 5432 端口都连不上
-- name: Allow PostgreSQL only from the application server
+- name: Allow PostgreSQL only from the Kubernetes nodes
   community.general.ufw:
     rule: allow
     port: "5432"
     proto: tcp
     from_ip: "{{ hostvars[item].ansible_host }}"
-  loop: "{{ groups['app'] }}"
+  loop: "{{ groups['k8s'] }}"
 
-# 应用服务器换了 IP 后，旧 IP 的规则不会自己消失，要找出来删除
+# 节点换了 IP 后，旧 IP 的规则不会自己消失，要找出来删除
 # 手动添加的 5432 规则也会被删除：谁能访问数据库，只由清单决定
 - name: List the firewall rules
   ansible.builtin.command:
@@ -62,7 +63,7 @@
   loop: >-
     {{ database_firewall_rules.stdout
        | regex_findall('ufw allow from (\S+) to any port 5432 proto tcp')
-       | difference(groups['app'] | map('extract', hostvars, 'ansible_host') | list) }}
+       | difference(groups['k8s'] | map('extract', hostvars, 'ansible_host') | list) }}
 
 # handler 默认在最后才执行；后面的任务要连接数据库，所以在这里立即执行
 - name: Apply configuration changes now
@@ -74,8 +75,8 @@
     state: started
     enabled: true
 
-# 从应用服务器真正连一次。后面的任务都在数据库本机上连接，发现不了"只监听本机"或防火墙的问题
-- name: Check that the application server can reach PostgreSQL
+# 从每个节点真正连一次。后面的任务都在数据库本机上连接，发现不了"只监听本机"或防火墙的问题
+- name: Check that the Kubernetes nodes can reach PostgreSQL
   ansible.builtin.wait_for:
     host: "{{ hostvars[inventory_hostname].ansible_host }}"
     port: 5432
@@ -86,7 +87,7 @@
       sudo systemctl restart postgresql，再重新运行 playbook
   delegate_to: "{{ item }}"
   become: false
-  loop: "{{ groups['app'] }}"
+  loop: "{{ groups['k8s'] }}"
 
 # ---------- 3. 用户和数据库 ----------
 - name: Create the database user
