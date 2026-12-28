@@ -1,0 +1,16 @@
+# 构建镜像时，不发给 Docker 的文件。和 .gitignore 互不影响，所以密码在这里也要写
+
+# 密码和备份：不能进入镜像
+.env
+deploy/artifacts
+deploy/backups
+
+# 自己电脑上的编译结果：容器里会重新编译
+**/bin
+**/obj
+
+# 构建时用不到
+.git
+.idea
+.claude
+docs

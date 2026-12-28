@@ -680,3 +680,26 @@ commit：dev @ 9b9bf81（已合并到 `main`）。没有改代码。
 - 数据库密码重新生成了，IP 也变了（`mes-app` .13，`mes-db` .14），都不需要手动改。
 - **条件和新用户不完全一样**：用的是 Jie 的仓库，NuGet 包和 Ubuntu 镜像可能已有缓存，所以新用户第一次会更慢。全新 clone 的编译在 G3 单独测过。
 - **没有测**：Linux 或 Windows 电脑，Intel 芯片的 Mac。
+
+## 2026-12-28 Julie → Louis、Guillaume、Jie：用 Docker 一条命令启动，可以审查
+
+还没有提交。新文件：`.dockerignore`、`deploy/docker/` 里的 `api.Dockerfile`、`front.Dockerfile`（Jie 写的）、`compose.yaml`。没有改 `back/`、`front/` 和根目录的 `docker-compose.yml`。
+
+命令：`docker compose -f deploy/docker/compose.yaml up --build`
+
+在全新 clone 的临时副本里测试：
+
+| 检查 | 结果 |
+|------|------|
+| 从空的数据库启动 | 成功；4 块缸体的页面用真正的浏览器看过，状态正确 |
+| `down` 再 `up` | 数据还在，`changes: 0` |
+| `down -v` 再 `up` | 从零开始，成功 |
+| 开放的端口 | 只有前端的一个，而且只有本机能连 |
+| 强制结束 API 进程 | 自动重启，不到 1 秒恢复 |
+| 镜像内容 | 不用 root 运行；没有 SDK、`.env`、`.csproj`、`appsettings.Development.json` |
+| 开发用的容器和数据卷 | 没有变化 |
+
+- **`front.Dockerfile` 的 `-p:RequiresAspNetWebAssets=true` 不能删**：restore 时还没有 `.razor` 文件，没有这个参数，镜像里会缺少 `blazor.web.js`，页面能打开但不能操作。
+- 写入 92 次，虚拟机上是 93 次：`Development` 环境的种子数据已经有这张工单。
+- `ASPNETCORE_ENVIRONMENT=Development` 只用于演示，因为只有这样 API 才会自动建表。
+- **没有测**：没有缓存时第一次构建要多久；Linux 或 Windows 电脑，Intel 芯片的 Mac。

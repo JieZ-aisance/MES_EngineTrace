@@ -1,0 +1,71 @@
+# 用 Docker 一条命令启动整个 EngineTrace，带演示数据。只用于演示，不用于正式环境
+# 用法（在仓库根目录）：
+#   docker compose -f deploy/docker/compose.yaml up --build     启动，打开 http://localhost:8080
+#   Ctrl+C                                                      停止
+#   docker compose -f deploy/docker/compose.yaml down           删除容器（数据保留在卷里）
+#   docker compose -f deploy/docker/compose.yaml down -v        删除容器和全部数据
+# 8080 被占用时换一个端口：WEB_PORT=8090 docker compose -f deploy/docker/compose.yaml up --build
+
+# 和根目录的 docker-compose.yml（开发用的数据库）名字不同，容器和数据卷互不影响
+name: enginetrace-demo
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: enginetrace
+      POSTGRES_PASSWORD: demo              # 只用于演示。数据库不开放端口，只有下面的容器能连
+      POSTGRES_DB: enginetrace
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h 127.0.0.1：第一次启动时，初始化用的临时数据库不监听网络，这样不会过早显示 healthy
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "enginetrace"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: ../..                       # 仓库根目录
+      dockerfile: deploy/docker/api.Dockerfile
+    image: enginetrace-api
+    restart: unless-stopped
+    init: true                             # 没有它，程序崩溃后进程可能不退出，容器就不会重启
+    environment:
+      # Development：API 启动时自动建表、写入主数据。正式环境不能这样做
+      ASPNETCORE_ENVIRONMENT: Development
+      # Host=db：在同一个 compose 里，服务名就是主机名
+      ConnectionStrings__EngineTrace: Host=db;Database=enginetrace;Username=enginetrace;Password=demo
+    depends_on:
+      db:
+        condition: service_healthy         # 等数据库能接受连接
+
+  front:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/front.Dockerfile
+    image: enginetrace-front
+    restart: unless-stopped
+    init: true
+    environment:
+      Api__BaseUrl: http://api:8080/
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080" # 唯一开放的端口，只有本机能访问
+    depends_on:
+      - api
+
+  # 通过 API 写入演示数据，写完就退出。可以重复运行，已有的数据会跳过
+  demo:
+    image: python:3-slim
+    restart: on-failure                    # API 还没准备好时会失败，自动重试
+    init: true
+    volumes:
+      - ../demo/load-demo-data.py:/load-demo-data.py:ro
+    command: ["python", "/load-demo-data.py", "http://api:8080"]
+    depends_on:
+      - api
+
+volumes:
+  db-data:

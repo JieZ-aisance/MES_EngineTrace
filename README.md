@@ -6,8 +6,8 @@
 - [MES_EngineTrace](#project-gitlet)
    * [Introduction](#introduction)
    * [Démarche de développement](#developpement)
-   * [Démarche de déploiement](#deploiement)
-   * [Démarrage rapide avec Docker](#demarrage)
+   * [Démarche de déploiement avec Machine Virtuelle](#deploiement_vm)
+   * [Démarche de déploiement rapide avec Docker](#deploiement_docker)
    * [Les références et les utiles](#utiles)
 
 
@@ -65,9 +65,11 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
 - 第三阶段: AI Agent功能融入后端。MCP辅助生成生产报告，提供优化建议，做智慧产线。
 
-<a id="deploiement"></a>
-## Démarche de déploiement(模拟工厂内网)
 
+
+
+<a id="deploiement_vm"></a>
+## Démarche de déploiement avec Machine Virtuelle
 
 ### 虚拟机集群概况
 - 操作系统Linux Ubuntu 24.04 
@@ -129,61 +131,39 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
 
 
-<a id="demarrage"></a>
-## Démarrage rapide avec Docker
+<a id="deploiement_docker"></a>
+## Démarche de déploiement rapide avec Docker
+ ```
+  浏览器 → front（Blazor）→ api（.NET）→ db（PostgreSQL）
+  ```
 
-### 在自己的电脑上试用
-1. 克隆仓库，并进入根目录：
+我们使用在docker容器中运行各个部分的镜像，
+其中，后端api，前端各自打包自己的镜像，
+而数据库postegreSQL用官方镜像。
+
+只需要安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)，不需要 .NET、Python 或 PostgreSQL。
+
+快速启动命令
   ```bash
-  git clone git@github.com:JieZ-aisance/MES_EnginTrace.git
+  git clone https://github.com/JieZ-aisance/MES_EnginTrace.git
   cd MES_EnginTrace
+  docker compose -f deploy/docker/compose.yaml up --build
   ```
 
-2. 在仓库根目录打开终端，复制下面整段，粘贴后按回车：
+第一次要下载镜像，需要等几分钟。看到 `changes: 92` 后，打开 http://localhost:8080 ，查询下面的 SN：
 
-```bash
-  (
-    set -e
-    trap 'kill 0' INT EXIT
-    [ -f .env ] || cp .env.example .env
-    docker compose up -d --wait
-    dotnet build back/src/EngineTrace.Api
-    dotnet build front/src/EngineTrace.Web
-    dotnet run --no-build --project back/src/EngineTrace.Api --launch-profile http &
-    curl -s -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:5054
-    python3 deploy/demo/load-demo-data.py
-    dotnet run --no-build --project front/src/EngineTrace.Web --launch-profile http
-  )
+| SN | 状态 |
+  |----|------|
+| `SN-107` | 可交付装配 |
+| `SN-201` | 报废 |
+| `SN-202` | 挂起 |
+| `SN-301` | 生产中 |
+
+按 `Ctrl+C` 停止。删除容器和全部演示数据：
+
+  ```bash
+  docker compose -f deploy/docker/compose.yaml down -v
   ```
-
-需要先安装：[Docker](https://docs.docker.com/get-started/get-docker/)（Docker Compose 2.23.1 或更新的版本，用 `docker compose version` 查看）、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。下面的命令都在仓库根目录执行。
-
-1. 启动数据库
-
-   ```bash
-   cp .env.example .env
-   docker compose up -d
-   ```
-
-2. 启动后端 API（终端 1）。第一次启动会自动建表，并写入演示用的工艺路线、设备、人员和工单
-
-   ```bash
-   dotnet run --project back/src/EngineTrace.Api --launch-profile http
-   ```
-
-3. 启动前端（终端 2）
-
-   ```bash
-   dotnet run --project front/src/EngineTrace.Web --launch-profile http
-   ```
-
-4. 生成一块演示缸体：刚建好的数据库里没有缸体。用 Rider、Visual Studio 或 VS Code（安装 REST Client 插件）打开
-   `back/src/EngineTrace.Api/FullFlow.http`，按顺序执行全部请求，缸体 `SN-107` 会走完 OP10–OP180 并放行
-
-5. 在浏览器打开 http://localhost:5295 ，查询 `SN-107`
-
-停止：在两个终端里按 `Ctrl+C`，再执行 `docker compose down`（数据会保留）。
-
 
 
 
