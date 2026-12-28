@@ -7,8 +7,7 @@
    * [Introduction](#introduction)
    * [Démarche de développement](#developpement)
    * [Démarche de déploiement](#deploiement)
-   * [Maintenace](#maintenance)
-   * [Démarrage rapide](#demarrage)
+   * [Démarrage rapide avec Docker](#demarrage)
    * [Les références et les utiles](#utiles)
 
 
@@ -57,21 +56,18 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 ```
 
 
-
 <a id="developpement"></a>
 ## Démarche de développement
-> 这里写每一阶段做了什么工作，不用写怎么做的。
 
 - 第一阶段: 完成mes最小功能，一个缸体从 OP10 打码生成 SN，到 OP180 放行，每道工序在什么设备上做、结果如何、关键数据是多少，都能按 SN查出来。工序不合格时，这件缸体会被挂起，不能流到下一道。
 
 - 第二阶段: 插件，例如刀具库管理等，动态加载到运行时。
 
 - 第三阶段: AI Agent功能融入后端。MCP辅助生成生产报告，提供优化建议，做智慧产线。
-- 
 
 <a id="deploiement"></a>
 ## Démarche de déploiement(模拟工厂内网)
-> 用自己创建虚拟机的方式模拟工厂部署
+
 
 ### 虚拟机集群概况
 - 操作系统Linux Ubuntu 24.04 
@@ -132,106 +128,9 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 虚拟机的 IP 变化后（例如重建了虚拟机），要按顺序重跑第 1 步和第 3 步
 
 
-<a id="maintenance"></a>
-## Maintenance 
-
-
-API 只监听 `mes-app` 本机，从外面连不到。检查它是否正常（应该显示"缸体 TEST 不存在"，说明 API 查过数据库了）：
-
-```bash
-multipass exec mes-app -- curl -s http://127.0.0.1:5054/engine-blocks/TEST/trace
-```
-
-前端也只监听 `mes-app` 本机。检查首页能不能打开（应该显示 `200`）：
-
-```bash
-multipass exec mes-app -- curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5295/
-```
-
-部署中途断开（例如按了 `Ctrl+C` 或断网）时，先重新执行第 3 步，再手动重启一次 API、前端和 Nginx。否则新程序或新配置可能已经复制过去，运行的却还是旧版本：
-
-```bash
-multipass exec mes-app -- sudo systemctl restart enginetrace-api enginetrace-front nginx
-```
-
-新版本有问题时，回滚到旧版本：先查看有哪些版本，再指定文件夹的名字。以后再执行第 3 步，仍然部署这个旧版本，直到重新运行 `publish.sh`，或者用 `-e release=` 指定别的版本
-
-```bash
-ls deploy/artifacts/releases
-multipass exec mes-app -- cat /opt/enginetrace/release   # 最近一次部署成功的版本
-multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml -e release=<版本>'
-```
-
-回滚只换 API 和前端，不会把数据库的表结构改回去。新版本只是增加了表或列时，旧程序一般还能用。新版本改名或删除了旧程序要用的列时，要做三步：
-
-1. 用上面的命令回滚。API 检查会失败，部署停在这里，前端还是新版本，这是正常的
-2. 恢复升级之前的备份（见下面）：部署新版本时，改表结构之前自动备份了一次。**升级之后写入的数据会丢失**
-3. 再执行一次 `site.yaml`（不用再写 `-e release=`），把前端也换成旧版本
-
-数据库每天 02:00 自动备份到 `mes-db` 的 `/var/backups/enginetrace`，保留 7 天。部署的新版本要改表结构时，会先备份一次；备份失败就停止部署。查看下次备份的时间和最近的结果：
-
-```bash
-multipass exec mes-db -- systemctl list-timers enginetrace-backup --no-pager
-multipass exec mes-db -- sudo journalctl -u enginetrace-backup -n 20 --no-pager
-```
-
-立即备份一次（例如做危险的操作之前）：
-
-```bash
-multipass exec mes-db -- sudo systemctl start enginetrace-backup
-```
-
-备份会自动复制到 `mes-control` 的同一个文件夹，保留 30 天，这样 `mes-db` 坏了还有一份：`mes-control` 开机 5 分钟后复制一次，之后每小时一次。虚拟机不用一直开着：02:00 时关着，下次开机会补做备份。查看复制的结果：
-
-```bash
-multipass exec mes-control -- sudo journalctl -u enginetrace-backup-copy -n 20 --no-pager
-multipass exec mes-control -- ls -l /var/backups/enginetrace
-```
-
-两台虚拟机都在同一台电脑上，所以电脑的硬盘坏了，或者运行了 `delete-vms.sh`，两份都会丢。正式工厂要复制到专门的备份服务器
-
-恢复备份：先列出有哪些备份，再指定文件名。**备份之后写入的数据会从网站上消失**，所以替换之前会自动再备份一次当前数据，选错了还能恢复回来
-
-```bash
-multipass exec mes-db -- sudo ls -l /var/backups/enginetrace
-multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook restore.yaml -e backup_file=<文件名>.dump'
-```
-
-- `mes-db` 上没有这个文件时，会用 `mes-control` 上的副本；也没有时，用自己放进 `deploy/backups/`（不进 git）的文件
-- **当前的数据库已经损坏**：替换前的那次备份会失败，恢复也会停止，这时网站继续用原来的数据库。确认已经损坏后，在命令里加上 `-e restore_skip_backup=true` 再执行一次。损坏的数据库会改名保留（`engintrace_broken_<时间>`），不会删除
-- **最后的 API 检查失败**：这时网站已经在用恢复的数据，原来的数据在 `/var/backups/enginetrace` 里时间最新的那个文件里（跳过备份时没有）
-    - 备份比当前程序旧：继续执行第 3 步，补上新的表结构
-    - 选错了备份：用时间最新的那个文件再恢复一次
-- **中途断开**（例如按了 `Ctrl+C`）：API 可能一直停着。执行第 3 步，它会启动 API；然后重新恢复
-- 数据库服务器是新的，或者数据库已经不存在：先执行第 3 步（`site.yaml`），再恢复
-- 备份比当前程序旧（之后改过表结构）：恢复以后再执行一次第 3 步，补上新的表结构。如果是为了配合回滚的旧程序，看上面回滚的三步
-
-数据库密码自动生成，保存在 `deploy/artifacts/db_password`，不进 git。
-
-用完后永久删除这 3 台虚拟机：`deploy/vm/delete-vms.sh`
-
-| 虚拟机        | 作用                          |
-|---------------|-------------------------------|
-| `mes-control` | 运行 Ansible，存放备份的副本  |
-| `mes-app`     | Nginx + 前端 + API            |
-| `mes-db`      | PostgreSQL                    |
-
-已经有自己的服务器时，不需要第 1 步：在一台装了 Ansible 的电脑上，自己写一份清单（格式见 `deploy/vm/create-vms.sh` 里「生成 Ansible 清单」一段），执行 playbook 时用 `-i` 指定。要求：
-
-- 应用服务器和数据库服务器都用 Ubuntu 24.04：PostgreSQL 16 和 .NET 10 运行时都从它的官方软件源安装
-- 两台服务器都**专门给 EngineTrace 使用**：playbook 会启用防火墙，同一台服务器上的其他服务会断开。应用服务器只放行 SSH 和 80 端口；数据库服务器只放行 SSH 和来自应用服务器的 5432 端口
-- 清单里的 `backup` 组是存放备份副本的机器，目前要和运行 Ansible 的是同一台。不写这一组，备份就只在数据库服务器上
-- SSH 不是 22 端口时，在清单里填 `ansible_port`，防火墙会放行这个端口
-
-
-
-
-
-
-
 
 <a id="demarrage"></a>
-## Démarrage rapide
+## Démarrage rapide avec Docker
 
 ### 在自己的电脑上试用
 1. 克隆仓库，并进入根目录：
