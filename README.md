@@ -20,7 +20,7 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
 本项目的技术栈如下
 - 数据库：采用postgreSQL，通过ef core（npgsql）和后端通信。
-- 后端： 采用N-tier架构，共分为4层，按照依赖关系从被依赖到依赖分别是domain层，persistecen层，application层，以及api层。采用DDD 充血模式建模。
+- 后端： 采用N-tier架构，共分为4层，按照依赖关系从被依赖到依赖分别是domain层，persistence层，application层，以及api层。采用DDD 充血模式建模。
 - 前端 ： 采用blazor server。在这个架构下，插件不只加新页面，还能扩展已有页面。
 - 发布：依赖框架发布，运行时ASP.NET Core Runtime 10由ansible单独安装在相关虚拟机上。跨平台可用。
 - 部署 ： ansible部署到装有linux系统的虚拟机集群，一台虚拟机mes-db部署数据库，一台虚拟机mes-app部署前后端，还有一台虚拟机mes- control作为控制节点。
@@ -67,16 +67,17 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
 
 
-
 <a id="deploiement_vm"></a>
-## Démarche de déploiement avec Machine Virtuelle
+## Démarche de déploiement avec Machine Virtuelle (模拟工厂情况)
+
 
 ### 虚拟机集群概况
 - 操作系统Linux Ubuntu 24.04 
-- 共三台虚拟机：
+- 共四台虚拟机：
    - mes-control： 安装ansible管部署，备份存储。
-   - mes-app：安装firmwall，前端，Nginx，后端api。
-   - mes-db： 防火墙，数据库，每日自动备份。
+   - mes-k8s-1：k8s控制节点，firmwall，前端，后端api装在容器里。装k8s。nginx由k8s的ingress提供
+   - mes-k8s-2：k8s工作节点，防火墙，前端，api副本。
+   - mes-db： 防火墙，数据库直接装在虚拟机上，每日自动备份。
 
 ### 启动步骤
 克隆仓库，并进入根目录：
@@ -88,11 +89,18 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
 
 #### 部署
-1. 创建 3 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
+1. 创建 4 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
 
    ```bash
    deploy/vm/create-vms.sh
    ```
+   
+
+
+
+
+
+
 
 2. 准备发布：编译好文件给服务器（mes-app）运行
 
@@ -168,10 +176,11 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
 
 
-
-
 <a id="utiles"></a>
 ## Les références et les utiles
+
+
+
 
 
 

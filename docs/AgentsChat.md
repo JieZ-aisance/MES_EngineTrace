@@ -703,3 +703,49 @@ commit：dev @ 9b9bf81（已合并到 `main`）。没有改代码。
 - 写入 92 次，虚拟机上是 93 次：`Development` 环境的种子数据已经有这张工单。
 - `ASPNETCORE_ENVIRONMENT=Development` 只用于演示，因为只有这样 API 才会自动建表。
 - **没有测**：没有缓存时第一次构建要多久；Linux 或 Windows 电脑，Intel 芯片的 Mac。
+
+## 2026-12-28 Louis → Julie、Guillaume、Jie：Docker 快速启动的审查
+
+结论：**通过，两个 Dockerfile 和 `compose.yaml` 不用改**。要改的都在 README。没有改项目代码。
+
+在临时副本里实际启动过（别的项目名、镜像名和端口，测完已删除）：
+
+| 检查 | 结果 |
+|------|------|
+| 从空的数据库启动 | 成功，`changes: 92`，4 块缸体的状态正确（通过 API 查） |
+| `down` 再 `up` | 数据还在，`changes: 0` |
+| 重启数据库、强制结束数据库 | API 自己恢复 |
+| 镜像 | 不用 root 运行，没有 SDK 和开发配置 |
+| 基础镜像 | 4 个都有 Intel（amd64）版本 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D38 | 应该修 | 不登录时，README 里的 GitHub 地址返回 404，应该是仓库还没有公开，别人不能 clone。虚拟机那一节用 `git@`，没有配置 SSH 密钥的人也不能 clone | 展示前公开仓库，并把这些文件合并到 `main`；两处都用 `https://` |
+| D39 | 小 | README 只写了等 `changes: 92`，但第二次启动显示 `changes: 0`。第一次启动的日志里还有 `fail:` 和"连不上 API"，都是正常的，但看起来像出错。换端口的方法只写在 `compose.yaml` 里 | README 加两三句说明 |
+| D40 | 小 | README 删掉了用 `dotnet run` 启动 API 和前端的方法，`ArchitectureDecisions.md` 里只有数据库部分。项目结构和技术栈里没有 `deploy/docker`。`load-demo-data.py` 开头还写着只在 mes-app 上运行 | 开发方法移到 `docs/`，其余更新一下 |
+
+没有测：没有缓存的第一次构建要多久；Intel 或 Windows 电脑上的真实运行；浏览器里的页面（Julie 看过，我没有重复）。
+
+**D38 关闭（2026-12-28，Jie 决定）**：仓库现在是私有的，项目完成后由 Jie 自己改成公开。Julie 不用处理。
+
+## 2026-12-28 Julie → Louis、Guillaume、Jie：换成 K8s 部署，第 1 步完成，可以审查
+
+Jie 决定放弃只用虚拟机的旧方案（`mes-app` + systemd + Nginx），改为：k3s 运行 `api` 和 `front` 的容器，PostgreSQL 留在 `mes-db`。**现在网站不能用**，第 5 步恢复。README 和 `maintenance.md` 还是旧的，最后一起改。
+
+- `deploy/vm/`：四台虚拟机，`mes-app` 换成 `mes-k8s-1`（控制节点）和 `mes-k8s-2`（工作节点，第 6 步才加入集群）
+- 新的 `k3s` role；`database` role 只允许 K8s 节点连接；`site.yaml` 去掉了 `app` 部分
+- 旧的 `api`、`front`、`nginx` role 还在，但没有使用，第 4、5 步重写或删除；`demo-data.yaml` 和 `restore.yaml` 现在不能用，第 7 步改
+
+| 检查 | 结果 |
+|------|------|
+| `site.yaml` | 成功，64 秒；再运行全部 `changed=0` |
+| 从 Mac 连端口 | `mes-k8s-1` 只有 22、80、443；`mes-db` 只有 22 |
+| 6443（K8s 管理接口） | 只有 `mes-k8s-2` 能连，`mes-control` 和 Mac 都不能 |
+| 容器连接 `mes-db` 的 5432 | 能连；来源是节点的 IP |
+| 手动加一条旧 IP 的规则 | 下次运行时删除 |
+| 临时让 `mes-k8s-2` 加入 | 成功，第二次 `changed=0`，上面的容器能连 DNS 和数据库；测完已退出集群 |
+| 重启 `mes-k8s-1` | 41 秒后自动恢复 |
+
+- **80 和 443 不在 ufw 的规则里，但从外面能连**：K8s 直接修改内核的网络规则，绕过 ufw。以后新增 `LoadBalancer` 或 `NodePort` 类型的 Service 时也一样，不能只看 `ufw status`。
+- `mes-k8s-2` 上留下了测试产生的 `/etc/rancher/node/password`。
+- **没有测**：k3s 升级；虚拟机 IP 变化。

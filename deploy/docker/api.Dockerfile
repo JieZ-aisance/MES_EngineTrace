@@ -11,7 +11,7 @@ COPY back/src/EngineTrace.Persistence/EngineTrace.Persistence.csproj EngineTrace
 COPY back/src/EngineTrace.Domain/EngineTrace.Domain.csproj EngineTrace.Domain/
 RUN dotnet restore EngineTrace.Api
 
-# 再复制源代码，编译。参数和 deploy/app/publish.sh 一致
+# 再复制源代码，编译
 COPY back/src/ .
 RUN dotnet publish EngineTrace.Api --configuration Release --no-restore --output /app -p:UseAppHost=false \
     && rm /app/appsettings.Development.json   # 开发环境的配置里面有开发用的密码
