@@ -63,28 +63,15 @@
     # 101：同意换成 WebSocket。404：请求到了另一个 pod，它不认识这个编号
     # 用 curl，不用 uri 模块：uri 总是发送 Connection: close，不能换成 WebSocket
     # 换成功以后连接会一直开着，所以 3 秒后由 curl 断开。这时 curl 返回错误码，但我们只看状态码
+    # Sec-WebSocket-Key 是固定的示例值，不是密码
     - name: Check that WebSocket works through Traefik
       ansible.builtin.command:
-        argv:
-          - curl
-          - --silent
-          - --max-time
-          - "3"
-          - --output
-          - /dev/null
-          - --write-out
-          - "%{http_code}"
-          - --cookie
-          - "{{ front_negotiate.cookies_string }}"
-          - --header
-          - "Connection: Upgrade"
-          - --header
-          - "Upgrade: websocket"
-          - --header
-          - "Sec-WebSocket-Version: 13"
-          - --header
-          - "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="   # 固定的示例值，不是密码
-          - "http://{{ ansible_host }}/_blazor?id={{ front_negotiate.json.connectionToken | urlencode }}"
+        cmd: >-
+          curl --silent --max-time 3 --output /dev/null --write-out '%{http_code}'
+          --cookie '{{ front_negotiate.cookies_string }}'
+          --header 'Connection: Upgrade' --header 'Upgrade: websocket'
+          --header 'Sec-WebSocket-Version: 13' --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='
+          'http://{{ ansible_host }}/_blazor?id={{ front_negotiate.json.connectionToken | urlencode }}'
       delegate_to: localhost
       become: false
       register: front_websocket_check
