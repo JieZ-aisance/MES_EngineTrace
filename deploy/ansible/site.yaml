@@ -34,7 +34,8 @@
     - database   # 里面会调用 backup：装好每天的备份以后，才建表
 
 - name: Install the Kubernetes cluster and import the images
-  hosts: k8s_server   # 工作节点以后再加入，那时改成 k8s
+  hosts: k8s_server:k8s_agent   # 全部节点，控制节点在前：工作节点要用它生成的 token
+  serial: 1                     # 一台做完再做下一台。升级时也不会同时停止两台
   become: true
   roles:
     - firewall

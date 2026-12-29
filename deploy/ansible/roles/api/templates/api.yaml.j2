@@ -22,6 +22,16 @@ spec:
       shareProcessNamespace: true
       # API 不需要调用 K8s，所以不给它登录 K8s 的 token
       automountServiceAccountToken: false
+      # 尽量把 pod 分散到不同的节点，一台坏了，另一台上还有
+      # ScheduleAnyway：只是尽量。只剩一台能用时，仍然可以都放在这一台上
+      topologySpreadConstraints:
+        - maxSkew: 1        # 两台上的数量最多相差 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: api
+          matchLabelKeys: ["pod-template-hash"]   # 更新时只计算新版本的 pod，不算正在停止的旧 pod
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -55,6 +65,11 @@ spec:
               port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
+          # 停止前先等 5 秒：这个 pod 刚从 Service 的名单里去掉时，可能还会收到几个请求
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           resources:
             requests:           # K8s 选择节点时，为它预留的资源
               cpu: 100m         # 0.1 个 CPU

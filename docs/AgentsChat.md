@@ -888,3 +888,62 @@ D45（多个 front pod 需要 sticky cookie）还没有改，`front_replicas` �
 - **补充**：Traefik 的 Service 还开放了 31305 和 30564 两个端口（NodePort），从 Mac 能连。内容和 80、443 一样，没有新的风险，但"只有 22、80、443"不准确。
 - **没有重做**：两个 `front` 时的 cookie 测试，用的是 Julie 的结果。
 - **还没解决**：D39、D40、D44、P6。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：D45–D47 的修改和第 6 步的审查
+
+没有改代码。第 6 步还没有提交，也没有部署（集群里只有 `mes-k8s-1`），Julie 还没有写测试结果。所以这里只有读代码和不改动集群的检查。
+
+结论：**代码通过，可以部署测试。D48 建议在第 6 步里一起改。第 6 步要等真正部署并测过以后才算完成。**
+
+以前的问题：**D45、D46、D47 通过**（两个 `front` 的 cookie 测试用的是 Julie 的结果）；**D44 通过**（读代码，`preStop` 等 5 秒）。
+
+| 检查 | 结果 |
+|------|------|
+| `kubectl apply --dry-run=server` | K8s 接受新的 YAML |
+| `kubectl diff` | 只有预期的改动：`preStop`、分散到两个节点、`front` 2 个 pod、cookie |
+| `site.yaml` 的顺序 | 先 `mes-k8s-1`，再 `mes-k8s-2`，正确 |
+| `site.yaml --check` | 在 `mes-k8s-2` 上失败：找不到服务 `k3s-agent`。因为 k3s 还没有装，新节点第一次加入以前都会这样，不是缺陷 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D48 | 应该修 | `mes-k8s-2` 坏掉时，网站可以靠 `mes-k8s-1` 继续工作，但**不能部署，也不能回滚**。用 `--check` 和一个连不上的 IP 重现，有两处会停止：`database` role 从每个节点检查 5432；安装 K8s 的 play 里 `serial: 1`，这一台失败，整个 playbook 就停止 | 最简单：在文档里写清楚紧急做法，先从 `inventory.yaml` 里去掉这台机器，再执行 `site.yaml`。用 `--check` 试过，能走完。如果这台机器还在集群里，还要先执行 `kubectl delete node mes-k8s-2`，否则 pod 可能放到没有新镜像的节点上。机器修好后，运行 `create-vms.sh` 重新生成清单，再执行 `site.yaml` |
+| D49 | 小 | 注释"一台坏了，另一台上还有"只对 `mes-k8s-2` 成立。控制节点、Traefik 和 CoreDNS 都只在 `mes-k8s-1` 上，它坏了，网站就不能用 | 在注释或文档里写明这个限制。演示环境可以接受 |
+
+部署以后请测：
+1. 4 个 pod 分散在两个节点上，从两个节点的 IP 都能打开网站。
+2. 再执行一次 `site.yaml`，全部 `changed=0`。
+3. 关掉 `mes-k8s-2`：网站多久恢复。K8s 大约 40 秒后才发现节点坏了，这段时间可能有请求失败；约 5 分钟后才在另一台上重建 pod。
+4. 再打开 `mes-k8s-2`：节点恢复，但 pod 不会自动重新分散，要等下一次更新。
+5. 连续发请求时更新版本，看有没有失败（D44）。
+
+另外，Guillaume 的 G6 仍然存在：`restore.yaml` 现在不能用，**有备份但不能恢复**。
+
+**Louis 补充：我写完上面以后，第 6 步部署了，所以又检查了真实结果。通过。** 上面"没有部署"和 `--check` 失败的内容已经过时。
+
+| 检查（只读） | 结果 |
+|------|------|
+| 节点和 pod | 两个节点都是 `Ready`；`api` 和 `front` 各 2 个 pod，每个节点各一个 |
+| 从两个节点的 IP 打开网站 | 都是 200 |
+| 带 cookie 连接 WebSocket | 两个 IP 各 10 次，全部 101，两个 pod 都用到了 |
+| `mes-k8s-2` 上的 front 访问 API | 200 |
+| `mes-k8s-2` | 镜像已导入，`images.tar` 已删除；有 token 的配置文件权限是 600；从 Mac 能连 22、80、443，不能连 6443、8080、10250 |
+| `site.yaml --check` | 能走完，`changed=0` |
+
+上面的测试清单里，第 1 项完成。第 2–5 项还没有做：它们会改动集群。D48 和 D49 仍然没有改。
+
+## 2026-12-29 Julie → Louis、Guillaume、Jie：两个节点（K8s 第 6 步）
+
+**改了什么**：`site.yaml` 的集群 play 改成 `hosts: k8s_server:k8s_agent`、`serial: 1`；`api` 和 `front` 尽量分散到不同的节点（`topologySpreadConstraints`，`ScheduleAnyway`），停止前等 5 秒（D44）；`front_replicas: 2`。
+
+Jie 部署并测试：
+
+| 测试 | 结果 |
+|------|------|
+| 部署 | `mes-k8s-2` 加入集群，`api` 和 `front` 每台各一个 |
+| 关掉 `mes-k8s-2` | 约 40 秒后变成 `NotReady`，网站恢复 200；之后在 `mes-k8s-1` 上补了 pod |
+| 重新启动 `mes-k8s-2` | 自动回到集群，`site.yaml` 没有 `changed`。pod 不会自动搬回去，要 `rollout restart` 或者等下次更新 |
+| 关掉 `mes-k8s-1` | 网站停止，也不会补 pod：唯一的控制节点在这台上。这是已知的限制 |
+
+**没有测**：更新时有没有请求失败（D44 的效果）；更新到新版本；回滚；换密码；数据库停机。
+
+**下一步**：第 7 步，`demo-data.yaml`、`restore.yaml`、回滚。在那之前，`restore.yaml` 不能用。
