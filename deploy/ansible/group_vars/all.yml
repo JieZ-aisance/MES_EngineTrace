@@ -15,6 +15,9 @@ database_password: >-
   {{ lookup('ansible.builtin.password', playbook_dir ~ '/../artifacts/db_password',
             length=32, chars=['ascii_letters', 'digits']) }}
 
+# 我们的程序在 K8s 里用的命名空间
+kubernetes_namespace: enginetrace
+
 # 备份的文件夹：数据库服务器上，和存放副本的机器上，用同一个位置
 backup_directory: /var/backups/enginetrace
 

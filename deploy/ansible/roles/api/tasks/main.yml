@@ -1,0 +1,33 @@
+---
+# 在 K8s 里运行 API。镜像已经由 images role 导入，表结构已经由 database role 建好
+
+# ---------- 1. 把 YAML 交给 K8s ----------
+# 模板的内容直接传给 kubectl，不在节点上留下文件，因为里面有密码
+# kubectl 对每个对象显示 created、configured 或 unchanged
+- name: Send the namespace and the password to Kubernetes
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'secret.yaml.j2') }}"
+  register: api_secret
+  changed_when: api_secret.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  no_log: true   # 不在屏幕上显示密码
+
+- name: Send the API to Kubernetes
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'api.yaml.j2') }}"
+  register: api_objects
+  changed_when: api_objects.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+# ---------- 2. 等待和检查 ----------
+# 新 pod 准备好以后，K8s 才停止旧 pod。这里失败时，旧版本仍在工作
+# 失败时看原因，在控制节点上执行：
+#   sudo k3s kubectl -n enginetrace get pods
+#   sudo k3s kubectl -n enginetrace logs deployment/api
+- name: Wait until this version of the API is running
+  ansible.builtin.command:
+    cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} rollout status deployment/api --timeout=120s"
+  changed_when: false
+
+- name: Check the API
+  ansible.builtin.import_tasks: check.yml

@@ -1,0 +1,80 @@
+# 由 Ansible 管理，不要手动修改
+# Deployment：用哪个镜像，运行几个 pod，怎样运行
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: {{ kubernetes_namespace }}
+spec:
+  replicas: {{ api_replicas }}
+  selector:
+    matchLabels:
+      app: api              # 这个 Deployment 管理带有这个标签的 pod
+  template:                 # 从这里开始是 pod 的内容
+    metadata:
+      labels:
+        app: api
+      annotations:
+        # pod 只在启动时读取密码。密码变了，这一行也会变，K8s 就会重建 pod
+        connection-string-hash: "{{ api_connection_string | hash('sha256') }}"
+    spec:
+      # 没有它，程序是容器里的 1 号进程，崩溃时不能退出，K8s 会以为它还在正常运行
+      shareProcessNamespace: true
+      # API 不需要调用 K8s，所以不给它登录 K8s 的 token
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: docker.io/library/enginetrace-api:{{ release }}
+          # 只用节点上已有的镜像，由 images role 导入。没有时直接报错，不去网上找
+          imagePullPolicy: Never
+          # 不把每条正常执行的 SQL 写进日志，执行失败的仍会记录
+          args: ["--Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command=Warning"]
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: ConnectionStrings__EngineTrace
+              valueFrom:
+                secretKeyRef:
+                  name: api
+                  key: connection-string
+          ports:
+            - containerPort: 8080
+          # 可以接收请求了吗？通过以前，Service 不会把请求转给这个 pod
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 2
+          # 还活着吗？连续 3 次失败，就重启容器
+          # 两个检查都只看端口，不看数据库：数据库停机时，重启 API 没有用
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:           # K8s 选择节点时，为它预留的资源
+              cpu: 100m         # 0.1 个 CPU
+              memory: 128Mi
+            limits:
+              memory: {{ api_memory_limit }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+# Service：固定的名字和 IP。front 用 http://api:8080 访问
+# 默认类型是 ClusterIP：只有集群内部能连接，浏览器连不到
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: {{ kubernetes_namespace }}
+spec:
+  selector:
+    app: api                # 把请求转给带有这个标签的 pod
+  ports:
+    - port: 8080
