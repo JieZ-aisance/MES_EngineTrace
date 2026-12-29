@@ -1,4 +1,6 @@
 ---
 # 内部使用，不需要覆盖。数据库的名字、用户和密码在 group_vars/all.yml 里
+# Maximum Pool Size：每个 pod 最多用 20 个数据库连接（默认是 100）。PostgreSQL 一共只允许 100 个，
+# 3 个 pod 加上更新时多出的 1 个，最多用 80 个，剩下的留给备份和建表。增加 pod 时要重新计算
 api_connection_string: >-
-  Host={{ hostvars[groups['db'][0]].ansible_host }};Port=5432;Database={{ database_name }};Username={{ database_user }};Password={{ database_password }};Application Name=EngineTrace.Api
+  Host={{ hostvars[groups['db'][0]].ansible_host }};Port=5432;Database={{ database_name }};Username={{ database_user }};Password={{ database_password }};Maximum Pool Size=20;Application Name=EngineTrace.Api
