@@ -1,0 +1,75 @@
+---
+# 在 K8s 里运行 front，并让浏览器能打开。先执行 images 和 api
+
+# ---------- 1. 把 YAML 交给 K8s ----------
+- name: Send the key to Kubernetes
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'secret.yaml.j2') }}"
+  register: front_secret
+  changed_when: front_secret.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  no_log: true   # 不在屏幕上显示密钥
+
+- name: Send the front to Kubernetes
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'front.yaml.j2') }}"
+  register: front_objects
+  changed_when: front_objects.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+# ---------- 2. 等待和检查 ----------
+# 失败时看原因，在控制节点上执行：
+#   sudo k3s kubectl -n enginetrace get pods
+#   sudo k3s kubectl -n enginetrace logs deployment/front
+- name: Wait until this version of the front is running
+  ansible.builtin.command:
+    cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} rollout status deployment/front --timeout=120s"
+  changed_when: false
+
+# 从 mes-control 访问，和用户一样经过网络和 Traefik。内容里要有 Blazor 的脚本
+# 这只说明网站能打开，不说明它能从 API 读到数据
+- name: Check that the website can be opened from another machine
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}/"
+    status_code: 200
+    return_content: true
+    timeout: 20
+  delegate_to: localhost
+  become: false
+  register: front_check
+  until: front_check.status == 200 and 'blazor.web' in (front_check.content | default(''))
+  retries: 10   # Traefik 发现新的 Ingress 要一两秒
+  delay: 3
+
+# Blazor Server 的页面用 WebSocket 和服务器保持连接。101 表示同意换成 WebSocket
+# 没有它，首页也是 200，所以要单独检查
+# 用 curl，不用 uri 模块：uri 总是发送 Connection: close，不能换成 WebSocket
+# 换成功以后连接会一直开着，所以 3 秒后由 curl 断开。这时 curl 返回错误码，但我们只看状态码
+- name: Check that WebSocket works through Traefik
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --max-time
+      - "3"
+      - --output
+      - /dev/null
+      - --write-out
+      - "%{http_code}"
+      - --header
+      - "Connection: Upgrade"
+      - --header
+      - "Upgrade: websocket"
+      - --header
+      - "Sec-WebSocket-Version: 13"
+      - --header
+      - "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="   # 固定的示例值，不是密码
+      - "http://{{ ansible_host }}/_blazor"
+  delegate_to: localhost
+  become: false
+  register: front_websocket_check
+  changed_when: false
+  failed_when: front_websocket_check.stdout != '101'
+  until: front_websocket_check.stdout == '101'
+  retries: 5
+  delay: 2
