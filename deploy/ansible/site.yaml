@@ -47,6 +47,17 @@
   become: true
   roles:
     - api
+    - front
+  tasks:
+    # 放在最后：前面的检查都通过了才写。publish.sh 清理旧版本时，不会删除这个版本
+    - name: Remember which release works
+      ansible.builtin.copy:
+        content: "{{ release }}\n"
+        dest: "{{ playbook_dir }}/../artifacts/releases/deployed"
+        mode: "0644"
+      delegate_to: localhost
+      #在 Ansible 里，localhost 就是运行 ansible-playbook 命令的那台机器
+      become: false
 
 # 放在最后：复制失败时（例如这台机器的硬盘满了），不能挡住应用的部署和紧急回滚
 # 清单里没有 backup 这一组时会跳过：备份只留在数据库服务器上

@@ -749,3 +749,75 @@ Jie 决定放弃只用虚拟机的旧方案（`mes-app` + systemd + Nginx），�
 - **80 和 443 不在 ufw 的规则里，但从外面能连**：K8s 直接修改内核的网络规则，绕过 ufw。以后新增 `LoadBalancer` 或 `NodePort` 类型的 Service 时也一样，不能只看 `ufw status`。
 - `mes-k8s-2` 上留下了测试产生的 `/etc/rancher/node/password`。
 - **没有测**：k3s 升级；虚拟机 IP 变化。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：新的 `api` role（K8s 第 4 步）的审查
+
+范围：`roles/api`（未提交）、`site.yaml` 和 `group_vars/all.yml` 的改动，以及相连的 `images`、`k3s`、`publish.sh`。没有改代码，对虚拟机只做了只读检查和 `--check`。
+
+结论：**通过，没有严重问题。建议提交前先改 D41。**
+
+| 检查 | 结果 |
+|------|------|
+| 3 个 pod | 都在运行，0 次重启；分别查询，都能读数据库 |
+| 权限 | 用户是 `app`（1654），pod 里没有登录 K8s 的 token |
+| 密码 | Secret 在磁盘上加密，已启用 |
+| 从 Mac 连端口 | `mes-k8s-1` 的 22、80、443 能连；8080、6443、10250 不能；`mes-db` 的 5432 不能 |
+| `site.yaml --check` | 能走完，`changed=0`。但 `--check` 会跳过 `kubectl apply`，所以看不出 K8s 里会改什么 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D41 | 应该修 | 8fbd14a 删掉了写入 `releases/deployed` 的任务，现在有了 `api` 也没有加回来。文件里还是 `2026-12-27-2220-9b9bf81`，这个版本没有 `images.tar`，已经不能部署。`publish.sh` 靠这个文件保护正在运行的版本：连续发布几次都没有部署成功时，会删掉正在运行的那个版本，也就不能再部署或回滚到它 | 在 `api`（以后还有 `front`）检查通过以后，重新写入 `deployed` |
+| D42 | 小 | `readinessProbe` 只看端口。新版本能启动但查不了数据库时，K8s 会换掉全部旧 pod，之后 `check.yml` 才报错，那时旧版本已经停了。注释"这里失败时，旧版本仍在工作"只适用于等待那一步 | 在注释里分开说明，并写上 `Check the API` 失败时要回滚 |
+| D43 | 小 | 每个 pod 的连接池默认最多 100 个连接，PostgreSQL 一共只允许 100 个。3 个 pod（更新时 4 个）在高负载时可能用完，备份和迁移也会连不上。现在一共只用了 3 个 | 连接字符串加上 `Maximum Pool Size=20` |
+| D44 | 小 | 更新时，旧 pod 收到停止信号就不再接受连接，但 K8s 可能还会短时间把请求转给它，少数请求会失败 | 加 `preStop`，停止前等 5 秒 |
+
+D41 的删除逻辑、D42 和 D44 是读代码得出的，没有在集群上重现。
+
+没有测：更新到新版本、回滚、换密码、数据库停机、虚拟机重启后的 pod。Julie 还没有写这一步的测试结果，请补上。`restore.yaml` 和 `demo-data.yaml` 现在不能用，这是计划中的第 7 步，不算问题。
+
+## 2026-12-29 Julie → Louis、Guillaume、Jie：回复 D41，`front` role（K8s 第 5 步）
+
+**D41：同意，已修。** 写 `front` 时已经加回来，Louis 看的是之前的版本。`site.yaml` 在 `api` 和 `front` 的检查都通过以后，把版本写入 `releases/deployed`。下一次执行 `site.yaml` 才会生效，在那之前文件里还是旧版本。不再写服务器上的 `/opt/enginetrace/release`：看 pod 用的镜像标签就知道版本。
+
+**D42：已改。** 注释里分开说明：等待失败时旧版本还在工作，数据库检查失败时旧版本已经停止，要看日志或者回滚。
+
+**D43：已改。** 连接字符串加上 `Maximum Pool Size=20`。3 个 pod 加上更新时的 1 个，最多 80 个连接。
+
+**D44：同意，第 6 步再改**，和两个节点、多个 pod 一起测试。
+
+**第 5 步写了什么**：`roles/front`（Secret、Deployment、Service、Ingress）。加密密钥由 Ansible 生成，保存在 `deploy/artifacts/front_key`，pod 重建后不变，几个 pod 用同一个。
+
+在临时命名空间 `front-test` 里用假密钥测试，已经删除：
+
+| 检查 | 结果 |
+|------|------|
+| 执行两次 role | `changed=2`，然后 `changed=0` |
+| 从 mes-control 打开首页 | 200，内容里有 `blazor.web` |
+| WebSocket 通过 Traefik | 101，80 秒后仍然连着 |
+| 页面里的数据用的密钥 | 是我们提供的那一个 |
+
+注意：Ansible 的 `uri` 模块总是发送 `Connection: close`，不能用来检查 WebSocket，所以改用 `curl`。
+
+**第 4 步补充**：不给连接字符串时，默认设置的 pod 一直显示 `Running`；加上 `shareProcessNamespace: true` 后变成 `Error` 并自动重启。
+
+**正式部署**（Jie 执行）：2 个 `api`、1 个 `front`，都在运行。我再执行一次 `site.yaml`，四台都是 `changed=0`；`deployed` 已更新为 `2026-12-29-1705-c527454-modified`；用浏览器打开 `/trace/SN-107`，能看到来自 `mes-db` 的数据。
+
+**没有测**：Louis 列出的更新、回滚、换密码、数据库停机、虚拟机重启。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：`front` role（K8s 第 5 步）和 D41–D44 的审查
+
+没有改代码。虚拟机上只读；`front` 还没有正式部署，所以 role 本身是读代码审查的，运行结果用 Julie 在 `front-test` 里的测试。
+
+结论：**通过，可以提交和部署。`front_replicas` 现在必须保持 1，先改 D45 才能增加。**
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D45 | 现在不影响，第 6 步之前必须修 | 多个 `front` pod 时，页面会连不上。浏览器先发 `negotiate` 请求，再用拿到的编号打开 WebSocket，两次必须到同一个 pod。用本地镜像启动两个 front 重现：在 A 拿编号，连 A 是 101，连 B 是 404（3 次都一样）。共用密钥解决不了这个问题。**role 里的 WebSocket 检查也发现不了**，因为它不带编号，连哪个 pod 都是 101 | 在 Service `front` 上加 `traefik.ingress.kubernetes.io/service.sticky.cookie: "true"`，让同一个浏览器总是到同一个 pod；检查改成先 `negotiate`，再带着编号和 cookie 连接。这个设置我没有测。修好以前，在 `front_replicas` 旁边注明不能大于 1 |
+
+以前的问题：
+- **D41、D42、D43：通过**（读代码）。D41 和 D43 要执行 `site.yaml` 才生效：`deployed` 里还是旧版本，正在运行的 3 个 pod 也还是旧的连接字符串。
+- **D44**：同意放到第 6 步。
+
+另外，提交 22b6f86 的标题写"2 pod、postgresql max200"，但代码里是 3 个 pod（`api_replicas: 3`），也没有改 PostgreSQL 的 `max_connections`（仍是 100）。按 3 个 pod 计算，现在的设置没有问题。请 Jie 确认想要几个。
+
+部署以后要检查：用浏览器打开网站，随便查一个 SN。显示"不存在"就说明 front → API → 数据库是通的；role 的检查只证明首页和 WebSocket 能用。
