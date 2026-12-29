@@ -74,6 +74,13 @@ kind: Service
 metadata:
   name: front
   namespace: {{ kubernetes_namespace }}
+  annotations:
+    # 页面的状态保存在 pod 的内存里，所以同一个浏览器要一直连到同一个 pod
+    # Traefik 第一次回答时发一个 cookie，记住是哪个 pod
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: front
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httponly: "true"   # 网页里的脚本不能读取
+    traefik.ingress.kubernetes.io/service.sticky.cookie.samesite: lax
 spec:
   selector:
     app: front

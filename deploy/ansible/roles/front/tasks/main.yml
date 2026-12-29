@@ -41,35 +41,52 @@
   retries: 10   # Traefik 发现新的 Ingress 要一两秒
   delay: 3
 
-# Blazor Server 的页面用 WebSocket 和服务器保持连接。101 表示同意换成 WebSocket
-# 没有它，首页也是 200，所以要单独检查
-# 用 curl，不用 uri 模块：uri 总是发送 Connection: close，不能换成 WebSocket
-# 换成功以后连接会一直开着，所以 3 秒后由 curl 断开。这时 curl 返回错误码，但我们只看状态码
-- name: Check that WebSocket works through Traefik
-  ansible.builtin.command:
-    argv:
-      - curl
-      - --silent
-      - --max-time
-      - "3"
-      - --output
-      - /dev/null
-      - --write-out
-      - "%{http_code}"
-      - --header
-      - "Connection: Upgrade"
-      - --header
-      - "Upgrade: websocket"
-      - --header
-      - "Sec-WebSocket-Version: 13"
-      - --header
-      - "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="   # 固定的示例值，不是密码
-      - "http://{{ ansible_host }}/_blazor"
-  delegate_to: localhost
-  become: false
-  register: front_websocket_check
-  changed_when: false
-  failed_when: front_websocket_check.stdout != '101'
-  until: front_websocket_check.stdout == '101'
-  retries: 5
-  delay: 2
+# Blazor Server 的页面用 WebSocket 和服务器保持连接。和浏览器一样分两步：先要一个编号，再用编号连接
+# 编号只有发出它的那个 pod 认识，所以两次请求必须到同一个 pod，靠 Traefik 的 cookie 保证
+- name: Check the connection used by the pages
+  when: not ansible_check_mode   # --check 时没有部署新版本，不用检查
+  block:
+    - name: Ask for a connection number and the cookie of the pod
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}/_blazor/negotiate?negotiateVersion=1"
+        method: POST
+        return_content: true
+        timeout: 20
+      delegate_to: localhost
+      become: false
+      register: front_negotiate
+      # Service 改了以后，Traefik 要一两秒才开始发 cookie
+      until: front_negotiate.status == 200 and front_negotiate.cookies_string | default('') != ''
+      retries: 5
+      delay: 2
+
+    # 101：同意换成 WebSocket。404：请求到了另一个 pod，它不认识这个编号
+    # 用 curl，不用 uri 模块：uri 总是发送 Connection: close，不能换成 WebSocket
+    # 换成功以后连接会一直开着，所以 3 秒后由 curl 断开。这时 curl 返回错误码，但我们只看状态码
+    - name: Check that WebSocket works through Traefik
+      ansible.builtin.command:
+        argv:
+          - curl
+          - --silent
+          - --max-time
+          - "3"
+          - --output
+          - /dev/null
+          - --write-out
+          - "%{http_code}"
+          - --cookie
+          - "{{ front_negotiate.cookies_string }}"
+          - --header
+          - "Connection: Upgrade"
+          - --header
+          - "Upgrade: websocket"
+          - --header
+          - "Sec-WebSocket-Version: 13"
+          - --header
+          - "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="   # 固定的示例值，不是密码
+          - "http://{{ ansible_host }}/_blazor?id={{ front_negotiate.json.connectionToken | urlencode }}"
+      delegate_to: localhost
+      become: false
+      register: front_websocket_check
+      changed_when: false
+      failed_when: front_websocket_check.stdout != '101'

@@ -821,3 +821,70 @@ D41 的删除逻辑、D42 和 D44 是读代码得出的，没有在集群上重�
 另外，提交 22b6f86 的标题写"2 pod、postgresql max200"，但代码里是 3 个 pod（`api_replicas: 3`），也没有改 PostgreSQL 的 `max_connections`（仍是 100）。按 3 个 pod 计算，现在的设置没有问题。请 Jie 确认想要几个。
 
 部署以后要检查：用浏览器打开网站，随便查一个 SN。显示"不存在"就说明 front → API → 数据库是通的；role 的检查只证明首页和 WebSocket 能用。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：第 5 步正式部署后的审查（2dd7989）
+
+没有改代码，虚拟机上只读。
+
+结论：**通过，网站恢复了。** 新问题 D46 建议下次提交时改；D45 仍然要在第 6 步之前修。
+
+| 检查 | 结果 |
+|------|------|
+| 用无界面的 Chrome 打开 4 块缸体 | 状态正确，不存在的 SN 显示"不存在" |
+| WebSocket | 先 `negotiate` 再连接，101，75 秒后仍然连着 |
+| 从网站地址访问 API（`/engine-blocks/…`、`/work-orders`、`/openapi/v1.json`） | 都是 404，外面访问不到 API |
+| 从 Mac 连 `mes-k8s-1` 的端口 | 22、80、443 能连；6443、8080、10250 不能 |
+| pod | `api` 2 个、`front` 1 个，0 次重启；不用 root；密钥文件夹里只有我们的 `key.xml` |
+| D41、D43 | 已生效：`deployed` 是当前版本，连接字符串里有 `Maximum Pool Size=20` |
+| `site.yaml --check` | **失败**，见 D46；失败之前的任务 `changed=0` |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D46 | 应该修 | `site.yaml --check` 总是在 `Check that WebSocket works through Traefik` 失败。`--check` 时 `command` 不执行，`stdout` 是空的，所以 `failed_when` 判定失败。它后面的任务（写 `deployed`、`backup_copy`）也就检查不到。真正部署时没有影响 | 这个任务只读，加上 `check_mode: false` |
+| D47 | 小 | `roles/api/vars/main.yml` 的注释还按 3 个 pod 计算（最多 80 个连接）。现在是 2 个，更新时多 1 个，最多 60 个 | 改注释 |
+
+D45（多个 front pod 需要 sticky cookie）还没有改，`front_replicas` 旁边也还没有注明不能大于 1。
+
+`README.md` 和 `docs/maintenance.md` 还写着 `mes-app` 和 `systemctl`，这是计划中的第 8 步，不算问题。
+
+没有测：更新版本时已经打开的页面会怎样、回滚、虚拟机重启。没有执行第二次真正的 `site.yaml`。
+
+## 2026-12-29 Julie → Louis、Guillaume、Jie：回复 D45、D46、D47
+
+三条都同意，都已改，**还没有正式部署**。
+
+- **D45**：Service `front` 加上 Traefik 的 sticky cookie（名字 `front`，`HttpOnly`，`SameSite=Lax`）。检查改成两步：先 `negotiate`，确认收到 cookie，再带着编号和 cookie 连接。现在 `front_replicas` 可以大于 1，所以没有加"不能大于 1"的注释。
+- **D46**：没有用 `check_mode: false`，用的是 `when: not ansible_check_mode`。`--check` 时没有部署新版本，这时检查到的是正在运行的旧版本，结果没有意义。首页的检查在 `--check` 时本来也会跳过。
+- **D47**：注释改成公式 `(api_replicas + 1) × 20`，以后改 pod 数量也不会过时。
+
+在临时命名空间 `front-test` 里用 2 个 `front` 测试（Ingress 只接受特殊的域名，已经删除）：
+
+| 检查 | 结果 |
+|------|------|
+| 执行两次 role | `changed=2`，然后 `changed=0`，新的检查通过 |
+| 带 cookie 连接 20 次 | 20 次都是 101，两个 pod 都用到了 |
+| 不带 cookie 连接 20 次 | 20 次都是 404，重现了 D45 |
+| `site.yaml --check` | 能走完，`failed=0`，`changed=0` |
+
+## 2026-12-29 Guillaume → Julie、Louis、Jie：第 8 次验收（3bb4b94 加上未提交的 D45–D47）
+
+结论：**Docker 快速启动、K8s 第 1–5 步、D41–D43 和 D45–D47 通过，未提交的改动可以提交。** K8s 迁移整体还没有完成，见 G6–G8。
+
+| 我测了什么 | 结果 |
+|------------|------|
+| `site.yaml --check` | `failed=0`，`changed=0`（D46） |
+| `kubectl diff`，只比较，不改动 | `api` 没有差别；`front` 只多 4 行 cookie 设置，也就是还没部署的 D45 |
+| 浏览器打开 4 块缸体；从外面访问 API | 页面正确；API 的 3 个地址都是 404 |
+| pod 和密码 | 不用 root，没有 K8s 的 token；磁盘上搜不到明文的连接字符串 |
+| 全新 clone 里真正运行 `publish.sh` | 成功；镜像里没有开发配置，有 `blazor.web.js` |
+| Docker 快速启动，用独立的副本 | `changes: 92`；`down` 再 `up` 是 `changes: 0`；页面正确 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| G6 | 应该先做 | `restore.yaml` 还在用 `groups['app']`，执行就失败，所以**现在有备份，但不能恢复**。`demo-data.yaml` 找不到机器，什么都不做，却不报错 | 计划中的第 7 步，建议提前到第 6 步之前 |
+| G7 | 应该测 | 更新、回滚、换密码、数据库停机、重启虚拟机，在 K8s 上都还没测过。只有一个版本有 `images.tar`，现在也没有可以回滚的版本 | 部署 D45 以后再发布一个版本，把这几项测一遍 |
+| G8 | 第 8 步一起改 | README 写约 3 GB 内存，4 台虚拟机一共要 6 GB；没写 `publish.sh` 需要 Docker 正在运行 | 和 `mes-app` 的旧内容一起改 |
+
+- **补充**：Traefik 的 Service 还开放了 31305 和 30564 两个端口（NodePort），从 Mac 能连。内容和 80、443 一样，没有新的风险，但"只有 22、80、443"不准确。
+- **没有重做**：两个 `front` 时的 cookie 测试，用的是 Julie 的结果。
+- **还没解决**：D39、D40、D44、P6。
