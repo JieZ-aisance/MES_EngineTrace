@@ -75,12 +75,24 @@
     # ---------- 2. 替换。从这里开始网站查不了数据 ----------
     - name: Replace the database
       block:
+        # 把想要的数量改成 0。只删除 pod 不行：K8s 会马上补一个新的
         - name: Stop the API
-          ansible.builtin.systemd_service:
-            name: enginetrace-api
-            state: stopped
-          delegate_to: "{{ item }}"
-          loop: "{{ groups['app'] }}"
+          ansible.builtin.command:
+            cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} scale deployment/api --replicas=0"
+          delegate_to: "{{ groups['k8s_server'][0] }}"
+          changed_when: true
+
+        # 还有 pod 连着数据库时，下面不能改名
+        # 不等已经结束的 pod（Failed、Succeeded）：例如节点内存不够时被停止的 pod，它的记录会一直留着，
+        # 但程序已经不在运行，不会连着数据库
+        # 某个 K8s 节点关机时，上面的 pod 不能确认已经停止，这里会超时。先启动那个节点，再重新执行
+        - name: Wait until every API pod has stopped
+          ansible.builtin.command:
+            cmd: >-
+              k3s kubectl --namespace {{ kubernetes_namespace }} wait --for=delete pod --selector=app=api
+              --field-selector=status.phase!=Failed,status.phase!=Succeeded --timeout=60s
+          delegate_to: "{{ groups['k8s_server'][0] }}"
+          changed_when: false
 
         # 选错了备份文件时，还能用它恢复回来。停止 API 以后再备份，才包含最后写入的数据
         - name: Back up the current data
@@ -121,19 +133,24 @@
           changed_when: true
       always:
         # 上面失败时也要启动：数据库没有换，网站继续用原来的数据
+        # 连这一步也没有执行到时（例如中途断电），重新执行 site.yaml 也会启动 API
         - name: Start the API
-          ansible.builtin.systemd_service:
-            name: enginetrace-api
-            state: started
-          delegate_to: "{{ item }}"
-          loop: "{{ groups['app'] }}"
+          ansible.builtin.command:
+            cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} scale deployment/api --replicas={{ api_replicas }}"
+          delegate_to: "{{ groups['k8s_server'][0] }}"
+          changed_when: true
 
 # ---------- 3. 检查，通过以后才删除旧数据库 ----------
 - name: Check the application
-  hosts: app
+  hosts: k8s_server
   become: true
   any_errors_fatal: true   # 检查失败就停止，保留旧数据库
   tasks:
+    - name: Wait until the API is running
+      ansible.builtin.command:
+        cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} rollout status deployment/api --timeout=120s"
+      changed_when: false
+
     - name: Check the API
       ansible.builtin.import_role:
         name: api

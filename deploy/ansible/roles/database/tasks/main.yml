@@ -6,6 +6,7 @@
       - "postgresql-{{ database_postgresql_version }}"
       - python3-psycopg2   # community.postgresql 模块靠它连接数据库
       - acl                # Ansible 切换到 postgres 用户时需要
+      - rsync              # backup_copy role 从另一台机器复制备份时，两边都要有它
     update_cache: true
     cache_valid_time: 3600
     lock_timeout: 300      # 新虚拟机可能正在自动更新，最多等 5 分钟

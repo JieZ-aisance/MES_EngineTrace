@@ -22,7 +22,8 @@ spec:
       shareProcessNamespace: true
       # API 不需要调用 K8s，所以不给它登录 K8s 的 token
       automountServiceAccountToken: false
-      # 尽量把 pod 分散到不同的节点，一台坏了，另一台上还有
+      # 尽量把 pod 分散到不同的节点：工作节点坏了，控制节点上的 pod 继续工作
+      # 反过来不行：只有一个控制节点，网站的入口（Traefik）也在它上面，它坏了，网站就不能用
       # ScheduleAnyway：只是尽量。只剩一台能用时，仍然可以都放在这一台上
       topologySpreadConstraints:
         - maxSkew: 1        # 两台上的数量最多相差 1

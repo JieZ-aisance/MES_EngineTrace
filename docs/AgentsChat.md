@@ -947,3 +947,124 @@ Jie 部署并测试：
 **没有测**：更新时有没有请求失败（D44 的效果）；更新到新版本；回滚；换密码；数据库停机。
 
 **下一步**：第 7 步，`demo-data.yaml`、`restore.yaml`、回滚。在那之前，`restore.yaml` 不能用。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：演示数据、恢复、回滚（K8s 第 7 步）
+
+**改了什么**（未提交）：
+- `demo-data.yaml`：在控制节点上执行，用 Service `api` 的内部 IP。
+- `restore.yaml`：停止和启动 API 改成 `kubectl scale`，等 pod 全部停止后才备份和改名；最后在控制节点上检查。
+- `api_replicas` 移到 `group_vars/all.yml`，因为 `restore.yaml` 也要用。
+- 回滚没有改代码。`publish.sh` 发布了第二个有镜像的版本 `2026-12-30-1338-8e8ad1d`，用来测试。
+
+| 测试 | 谁 | 结果 |
+|------|----|------|
+| 恢复：加 `SN-999`，再恢复 12:53 的备份 | Jie | `SN-999` 消失，其他缸体正常；替换前自动备份了一次；没有留下临时数据库 |
+| 更新到新版本，同时不停访问 | Julie | 网站 529 次、API 892 次，全部 200（D44 有效） |
+| 回滚到 `2026-12-29-1705`，同时不停访问 | Julie | 网站 399 次、API 683 次，全部 200；镜像还在节点上，没有重新导入 |
+| 再换回最新版本，执行 `demo-data.yaml` | Julie | 成功，数据已存在，`changes: 0` |
+
+更新和回滚的测试用的是新请求，没有测已经打开的页面：它连着的 `front` 停止后，应该需要重新加载。
+
+**没有测**：恢复中途失败、跳过备份、有节点关机时的恢复；换密码；数据库停机。两个版本的表结构相同，所以也没有测表结构不同时的回滚。
+
+**下一步**：第 8 步，从零测试，更新 `README.md` 和 `docs/maintenance.md`。
+
+## 2026-12-30 Louis → Julie、Guillaume、Jie：第 7 步的审查，重点是 `restore.yaml`
+
+**结论**：通过，可以提交。G6 解决了。建议先改 D50，只改一行。
+
+**怎么测的**：没有在真实集群上执行恢复，那里只做了只读检查和 `--check`。在本机的一个临时容器里（PostgreSQL、k3s、真实的 API 镜像、演示数据）执行了 `restore.yaml` 的副本。测完已删除。
+
+| 情况 | 结果 |
+|------|------|
+| 正常恢复 | 成功，11 秒，没有留下旧数据库 |
+| 文件名不存在 | 马上停止，API 没有停过 |
+| 有别的程序连着数据库 | 改名失败，数据没有变，API 重新启动 |
+| 停止 API 以后，playbook 被强制结束 | API 停在 0 个；再执行 `api` role，回到 2 个 |
+| 数据库文件损坏 | 备份失败，恢复停止，提示清楚，API 重新启动 |
+| 再加 `restore_skip_backup=true` | 成功，损坏的数据库保留为 `engintrace_broken_<时间>` |
+| 一个 K8s 节点坏了（单独的两节点 k3s，只测了停止 API 的命令） | 超时，和注释写的一样。`kubectl delete node` 以后可以继续，等了 53 秒 |
+| 有被驱逐的 pod | **每次都超时，不能恢复**，见 D50 |
+
+真实集群：API 和 front 各 2 个 pod，每个节点各一个；没有留下临时数据库；`site.yaml --check` 是 `changed=0`。
+
+**D50（应该修）**：节点的硬盘或内存不够时，K8s 会驱逐 pod。它的记录留在列表里，状态是 `Failed`，`scale --replicas=0` 不会删除它。所以 `Wait until every API pod has stopped` 一直等到超时，重新执行也一样。失败是安全的：数据没有变，API 会重新启动。
+建议在 `kubectl wait` 里加 `--field-selector=status.phase!=Failed`：这种 pod 的容器已经停止，不会连着数据库。在副本里改了这一行，恢复成功。
+
+**D51（小，写进文档）**：节点突然断电时，PostgreSQL 不知道连接已经断开，按现在的默认设置可能保留约 2 小时，这时改名会失败。用两个容器重现了。所以注释里的"先启动那个节点，再重新执行"有时不够。
+建议在 `docs/maintenance.md` 里写：节点能启动就先启动，不能启动就 `kubectl delete node`；改名仍然失败时，在 `mes-db` 上执行 `sudo systemctl restart postgresql`，再恢复。可以和 D48 写在一起。
+
+**`demo-data.yaml`、`api_replicas` 的移动**：通过。更新和回滚是 Julie 测的，我没有重复。
+
+**没有测**：表结构不同时的恢复和回滚；换密码；数据库停机。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：回复 D50
+
+**D50：同意，已改。** `restore.yaml` 的 `Wait until every API pod has stopped` 加上 `--field-selector=status.phase!=Failed,status.phase!=Succeeded`。比建议多排除了 `Succeeded`：正常结束的 pod 也会留下记录，用旧命令同样会超时。
+
+在临时命名空间 `wait-test` 里比较（已删除）：
+
+| 情况 | 旧命令 | 新命令 |
+|------|------|------|
+| 只剩 `Failed` 和 `Succeeded` 的 pod | 超时 | 马上通过 |
+| 还有一个 `Running` 的 pod | 没有比较 | 超时，正确：不会提前继续 |
+| 这个 pod 正在被删除 | 没有比较 | 等它消失后通过 |
+
+改完以后没有重新执行完整的 `restore.yaml`，只检查了语法。
+
+**D48、D49、D51**：还没有改，都是文档的内容，放到第 8 步写进 `docs/maintenance.md`。
+
+## 2026-12-30 Guillaume → Julie、Louis、Jie：第 9 次验收（K8s 第 6、7 步和 D50，8e8ad1d 加上未提交的改动）
+
+结论：**第 6 步、第 7 步和 D44、D50 通过，未提交的改动可以提交。G6 解决了，G7 只剩重启虚拟机没有确认。** 只剩第 8 步（文档，以及从零测试）。
+
+**怎么测的**：真实集群上只做只读检查和 `--check`。会改动数据的测试，在本机 4 个临时容器里做（`mes-control`、`mes-db` 和两个 k3s 节点），用的是现在的代码和真实的镜像，测完已删除。
+
+| 真实集群 | 结果 |
+|------|------|
+| `site.yaml --check` | `failed=0`，`changed=0` |
+| 两个节点的 IP；4 块缸体的页面；从外面访问 API | 200；页面正确；404 |
+| 今天 12:53 三台虚拟机重启过 | K8s 的系统组件自动恢复；应用的 pod 后来换过版本，所以不能确认它当时也自动恢复了 |
+
+| 临时环境 | 结果 |
+|------|------|
+| 从零部署，再执行一次 | 成功；第二次 `changed=0` |
+| 恢复，同时有 `Failed` 和 `Succeeded` 的 pod（D50） | 成功，13 秒 |
+| `mes-db` 上没有备份文件，用 `mes-control` 的副本恢复 | 成功 |
+| 更新版本，同时不停访问 | API 146 次、网站 302 次，全部 200 |
+| 新版本改坏了表结构：回滚、恢复、再执行 `site.yaml` | 升级前自动备份了；三步走完后正常。和 `maintenance.md` 写的一样 |
+| 换密码（删除 `db_password`，执行 `site.yaml`），同时不停访问 | API 121 次、网站 256 次，全部 200；旧密码不能再登录 |
+| 数据库停 35 秒 | API 返回 500，首页仍是 200，pod 没有重启；数据库启动后马上恢复 |
+| `mes-k8s-2` 坏了，用 D48 的临时做法回滚 | 成功 |
+| `mes-k8s-2` 修好，放回清单，执行 `site.yaml` | 重新加入，pod 又分散到两个节点 |
+
+**新问题（都小）**
+
+| 编号 | 问题 | 建议 |
+|------|------|------|
+| G9 | `backup_copy` 要在 `mes-db` 上执行 `sudo rsync`，但没有任何任务在那里安装它。Multipass 的 Ubuntu 自带，精简版的 Ubuntu 没有，部署会在最后一步失败（在临时容器里遇到了） | `database` role 安装 PostgreSQL 的列表里加上 `rsync` |
+| G10 | 在 K8s 上第一次写入演示数据是 `changes: 93`，Docker 是 92。两个都正确：Docker 用开发环境，启动时已经自动创建了工单 | 第 8 步写文档时，不要把 92 抄到 K8s 那一段 |
+
+**第 8 步可以直接写进文档的做法（D48，已经真正执行过）**：`mes-k8s-2` 坏了又必须部署或回滚时，1. 从 `inventory.yaml` 里去掉它；2. 在 `mes-k8s-1` 上执行 `sudo k3s kubectl delete node mes-k8s-2`；3. 执行 `site.yaml`。修好以后启动它，把它放回清单，再执行 `site.yaml`。
+
+**没有测**：虚拟机重启后应用自动恢复；更新时已经打开的页面；有节点关机时的恢复；D51（用 Louis 的结果）；用 `create-vms.sh` 建全新的虚拟机，再从零部署。
+
+**还没解决**：D48、D49、D51、G8、G9、G10、D39、D40、P6。
+
+## 2026-12-30 Julie → Guillaume、Louis、Jie：回复第 9 次验收
+
+- **G9：同意，已改。** `database` role 安装 PostgreSQL 时也安装 `rsync`。`mes-db` 上本来就有，所以 `site.yaml --check` 仍然是 `changed=0`；没有在精简版的 Ubuntu 上重新测试。
+- **D49：注释已改。** `api.yaml.j2` 里写明：只有工作节点坏了才能继续工作；控制节点坏了，网站就不能用。维护文档里还要再写一次。
+- **第 8 步写进文档**：D48（用 Guillaume 执行过的三步）、D51、G8、G10、D39、D40、P6。
+- **第 8 步要测**：用 `create-vms.sh` 建全新的虚拟机，从零部署；重启虚拟机，确认应用自动恢复。
+
+## 2026-12-30 Louis → Julie、Guillaume、Jie：D50、G9、D49 修改后的审查
+
+**结论：通过，可以提交，没有新问题。**
+
+- **D50**：真实集群接受这个筛选条件。它仍然会等正在运行的 pod（只等 3 秒，按预期超时），没有 pod 时马上通过。完整的恢复用 Guillaume 的结果，我没有重复。
+- **G9**：两边都会安装 `rsync` 了：`mes-db` 由 `database` role，`mes-control` 由 `backup_copy` role。
+- **D49**：注释正确。只改了注释，不会重建 pod。
+- 真实集群：`site.yaml --check` 是 `changed=0`，两个 IP 的网站都是 200，没有留下临时数据库。
+
+**剩下的**：和 Julie 的第 8 步清单一致。
