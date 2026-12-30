@@ -1,6 +1,30 @@
 ---
-# 安装 k3s（轻量的标准 Kubernetes）。k8s_server 组装成控制节点，k8s_agent 组装成工作节点并加入集群
+# 安装 k3s（轻量的标准 Kubernetes）。每台都是控制节点：第一台建立集群，其他的加入
+# 必须一台一台执行（site.yaml 里的 serial: 1）：后面的要等第一台的集群建好
 # 先执行 firewall role：它放行 SSH，并禁止其他连接
+
+# ---------- 0. 不能建立第二个集群 ----------
+# 第一台换成了空机器，而其他节点上还有集群时，它会建立一个新集群，其他节点再去加入，旧集群就坏了
+# 所以在改动任何东西之前先检查。看 etcd 的数据，不看 token：清理过的节点可能还留着 token
+- name: Look for the data of a cluster on every node
+  ansible.builtin.stat:
+    path: /var/lib/rancher/k3s/server/db/etcd
+  register: k3s_data
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['k8s'] }}"
+  when: k3s_is_first
+
+- name: Check that the first node will not create a second cluster
+  ansible.builtin.assert:
+    that: k3s_nodes_with_data | length == 0 or inventory_hostname in k3s_nodes_with_data
+    fail_msg: >-
+      {{ inventory_hostname }} 是清单里的第一台，但是它没有集群的数据，而 {{ k3s_nodes_with_data | join('、') }} 有。
+      继续执行会破坏现有的集群。没有改动 k3s。要在 deploy/vm/config.sh 的 K8S_VMS 里，把正常的节点放在第一位，
+      再执行 create-vms.sh 和 site.yaml。步骤见 docs/maintenance.md 的「故障手册」
+    quiet: true
+  vars:
+    k3s_nodes_with_data: "{{ k3s_data.results | selectattr('stat.exists') | map(attribute='item') | list }}"
+  when: k3s_is_first
 
 # ---------- 1. 网络 ----------
 # 注意：对外的 80 和 443 端口由 K8s 自己开放，它直接修改内核的网络规则，不经过 ufw
@@ -35,18 +59,18 @@
     proto: "{{ item[2] }}"
   loop: >-
     {{ k3s_firewall_rules.stdout
-       | regex_findall('ufw allow from (\S+) to any port (8472|10250|6443) proto (tcp|udp)')
+       | regex_findall('ufw allow from (\S+) to any port (6443|2379|2380|8472|10250) proto (tcp|udp)')
        | map('list') | difference(k3s_node_rules) }}
 
 # ---------- 2. 配置 ----------
-# 控制节点安装时会生成一个 token，工作节点要用它才能加入集群
+# 第一台安装时会生成一个 token，其他的要用它才能加入集群
 - name: Read the token of the cluster
   ansible.builtin.slurp:
-    src: /var/lib/rancher/k3s/server/node-token
+    src: /var/lib/rancher/k3s/server/token
   register: k3s_token
-  delegate_to: "{{ k3s_server_host }}"
+  delegate_to: "{{ k3s_first_node }}"
   no_log: true
-  when: not k3s_is_server
+  when: not k3s_is_first
 
 - name: Create the configuration directory
   ansible.builtin.file:
@@ -62,7 +86,7 @@
     dest: /etc/rancher/k3s/config.yaml
     owner: root
     group: root
-    mode: "0600"   # 工作节点的文件里有 token
+    mode: "0600"   # 文件里有 token
   no_log: true
   notify: Restart k3s
 
@@ -91,7 +115,7 @@
     cmd: /usr/local/sbin/k3s-install.sh
   environment:
     INSTALL_K3S_VERSION: "{{ k3s_version }}"
-    INSTALL_K3S_EXEC: "{{ 'server' if k3s_is_server else 'agent' }}"
+    INSTALL_K3S_EXEC: server   # 控制节点。工作节点是 agent，我们没有
   when: k3s_version not in (k3s_installed.stdout | default(''))
 
 # ---------- 4. 启动和检查 ----------
@@ -100,20 +124,32 @@
 
 - name: Make sure k3s is running and starts at boot
   ansible.builtin.systemd_service:
-    name: "{{ k3s_service }}"
+    name: k3s
     state: started
     enabled: true
 
-# 失败时看日志：在这台机器上执行 sudo journalctl -u k3s -n 50（工作节点是 k3s-agent）
-- name: Check that the node is ready
+# Ready：能运行 pod。EtcdIsVoter：已经同步好集群的状态，可以参加投票，这时才能处理下一台
+# 失败时看日志：在这台机器上执行 sudo journalctl -u k3s -n 50
+- name: Check that the node is ready and can vote
   ansible.builtin.command:
-    cmd: "k3s kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=60s"
-  delegate_to: "{{ k3s_server_host }}"
+    cmd: "k3s kubectl wait --for=condition={{ item }} node/{{ inventory_hostname }} --timeout=60s"
+  loop:
+    - Ready
+    - EtcdIsVoter
   changed_when: false
   register: k3s_node
   until: k3s_node.rc == 0   # 刚启动时节点还没有登记，命令会马上失败，所以要重试
   retries: 10
   delay: 3
+
+# k3s 只运行一个 CoreDNS。改成 2 个：一台坏了，front 仍然能找到 api
+# 它自己的设置要求每台节点上最多相差一个，所以要等全部节点都加入以后再改
+- name: Run two CoreDNS pods
+  ansible.builtin.command:
+    cmd: k3s kubectl --namespace kube-system patch deployment coredns --patch '{"spec":{"replicas":2}}'
+  register: k3s_coredns
+  changed_when: "'no change' not in k3s_coredns.stdout"
+  when: inventory_hostname == groups['k8s'] | last
 
 # CoreDNS：让容器之间用名字互相访问。Traefik：接收浏览器的请求
 # 第一次安装时要下载它们的镜像，需要一两分钟
@@ -128,4 +164,3 @@
   until: k3s_component.rc == 0
   retries: 30
   delay: 5
-  when: k3s_is_server

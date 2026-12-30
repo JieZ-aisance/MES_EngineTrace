@@ -18,7 +18,7 @@
   changed_when: front_objects.stdout_lines | reject('search', ' unchanged$') | list | length > 0
 
 # ---------- 2. 等待和检查 ----------
-# 失败时看原因，在控制节点上执行：
+# 失败时看原因，在任何一台 K8s 节点上执行：
 #   sudo k3s kubectl -n enginetrace get pods
 #   sudo k3s kubectl -n enginetrace logs deployment/front
 - name: Wait until this version of the front is running
@@ -26,11 +26,11 @@
     cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} rollout status deployment/front --timeout=120s"
   changed_when: false
 
-# 从 mes-control 访问，和用户一样经过网络和 Traefik。内容里要有 Blazor 的脚本
+# 从 mes-control 访问虚拟 IP，和用户走同一条路：网络 → 虚拟 IP → Traefik → front。内容里要有 Blazor 的脚本
 # 这只说明网站能打开，不说明它能从 API 读到数据
 - name: Check that the website can be opened from another machine
   ansible.builtin.uri:
-    url: "http://{{ ansible_host }}/"
+    url: "http://{{ virtual_ip }}/"
     status_code: 200
     return_content: true
     timeout: 20
@@ -48,7 +48,7 @@
   block:
     - name: Ask for a connection number and the cookie of the pod
       ansible.builtin.uri:
-        url: "http://{{ ansible_host }}/_blazor/negotiate?negotiateVersion=1"
+        url: "http://{{ virtual_ip }}/_blazor/negotiate?negotiateVersion=1"
         method: POST
         return_content: true
         timeout: 20
@@ -71,7 +71,7 @@
           --cookie '{{ front_negotiate.cookies_string }}'
           --header 'Connection: Upgrade' --header 'Upgrade: websocket'
           --header 'Sec-WebSocket-Version: 13' --header 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='
-          'http://{{ ansible_host }}/_blazor?id={{ front_negotiate.json.connectionToken | urlencode }}'
+          'http://{{ virtual_ip }}/_blazor?id={{ front_negotiate.json.connectionToken | urlencode }}'
       delegate_to: localhost
       become: false
       register: front_websocket_check

@@ -1,4 +1,4 @@
-# 由 Ansible 管理，不要手动修改
+# 由 Ansible 生成，不要在服务器上修改。要改就改项目里的 roles/api/templates/api.yaml.j2，再部署
 # Deployment：用哪个镜像，运行几个 pod，怎样运行
 apiVersion: apps/v1
 kind: Deployment
@@ -22,11 +22,10 @@ spec:
       shareProcessNamespace: true
       # API 不需要调用 K8s，所以不给它登录 K8s 的 token
       automountServiceAccountToken: false
-      # 尽量把 pod 分散到不同的节点：工作节点坏了，控制节点上的 pod 继续工作
-      # 反过来不行：只有一个控制节点，网站的入口（Traefik）也在它上面，它坏了，网站就不能用
-      # ScheduleAnyway：只是尽量。只剩一台能用时，仍然可以都放在这一台上
+      # 尽量把 pod 分散到不同的节点：一台坏了，其他节点上的 pod 继续工作
+      # ScheduleAnyway：只是尽量。有节点坏了时，仍然可以在一台上放两个
       topologySpreadConstraints:
-        - maxSkew: 1        # 两台上的数量最多相差 1
+        - maxSkew: 1        # 每台上的数量最多相差 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:

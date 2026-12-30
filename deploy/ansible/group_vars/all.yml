@@ -20,7 +20,7 @@ kubernetes_namespace: enginetrace
 
 # 运行几个 API 的 pod。site.yaml 部署时使用；restore.yaml 恢复数据库时会先停止 API，再按这个数量启动
 # 改之前先看 roles/api/vars/main.yml：pod 越多，占用的数据库连接越多
-api_replicas: 2
+api_replicas: 3   # 每台 K8s 节点一个
 
 # 备份的文件夹：数据库服务器上，和存放副本的机器上，用同一个位置
 backup_directory: /var/backups/enginetrace

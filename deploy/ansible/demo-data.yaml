@@ -3,9 +3,9 @@
 # 不放进 site.yaml：正式工厂也用 site.yaml 部署，不能写入假的生产记录
 # 可以重复执行：已经写入的会跳过
 - name: Load the demo data
-  hosts: k8s_server
+  hosts: k8s[0]   # 只写一次，在哪台节点上执行都一样
   tasks:
-    # 集群外面连不到 API，所以在控制节点上用 Service 的内部 IP 访问
+    # 集群外面连不到 API，所以在一台 K8s 节点上用 Service 的内部 IP 访问
     - name: Look for the address of the API
       ansible.builtin.command:
         cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} get service api --output jsonpath={.spec.clusterIP}"
@@ -13,7 +13,7 @@
       register: api_address
       changed_when: false
 
-    # script 模块把脚本从 mes-control 传到控制节点上，执行完就删除
+    # script 模块把脚本从 mes-control 传到这台节点上，执行完就删除
     - name: Create the demo work order and engine blocks through the API
       ansible.builtin.script:
         cmd: "{{ playbook_dir }}/../demo/load-demo-data.py http://{{ api_address.stdout }}:8080"

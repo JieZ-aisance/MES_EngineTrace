@@ -1,0 +1,52 @@
+---
+# 虚拟 IP：用户访问的地址，不属于某一台节点。它所在的节点坏了，kube-vip 会把它转移到另一台
+# kube-vip 运行在 K8s 里，所以只要把 YAML 交给集群一次，不用在每台节点上安装
+# 不用改防火墙：几台通过 K8s 的管理接口商量，6443 端口已经由 k3s role 放行
+
+# ---------- 1. 把 YAML 交给 K8s ----------
+- name: Send kube-vip to Kubernetes
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'kube-vip.yaml.j2') }}"
+  register: kube_vip_objects
+  changed_when: kube_vip_objects.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+- name: Configure Traefik (two pods and the virtual IP)
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ lookup('ansible.builtin.template', 'traefik.yaml.j2') }}"
+  register: kube_vip_traefik
+  changed_when: kube_vip_traefik.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+
+# ---------- 2. 等待和检查 ----------
+# 失败时看原因，在任何一台节点上执行：
+#   sudo k3s kubectl -n kube-system get pods
+#   sudo k3s kubectl -n kube-system logs daemonset/kube-vip
+- name: Wait until kube-vip is running on every node
+  ansible.builtin.command:
+    cmd: k3s kubectl --namespace kube-system rollout status daemonset/kube-vip --timeout=180s   # 第一次要下载镜像
+  changed_when: false
+
+- name: Wait until Traefik has the virtual IP
+  ansible.builtin.command:
+    cmd: "k3s kubectl --namespace kube-system wait service/traefik --for=jsonpath={.status.loadBalancer.ingress[0].ip}={{ virtual_ip }} --timeout=120s"
+  changed_when: false
+
+- name: Wait until both Traefik pods are running
+  ansible.builtin.command:
+    cmd: k3s kubectl --namespace kube-system rollout status deployment/traefik --timeout=120s
+  changed_when: false
+
+# 从 mes-control 访问，和用户一样经过网络。第一次部署时网站还没有装，Traefik 回答 404，
+# 装好以后，网站自己的检查在 front role 里。这里任何回答都可以，只要有人回答
+- name: Check that the virtual IP answers from another machine
+  ansible.builtin.uri:
+    url: "http://{{ virtual_ip }}/"
+    status_code: [200, 404, 502, 503, 504]
+    timeout: 5
+  delegate_to: localhost
+  become: false
+  register: kube_vip_check
+  until: kube_vip_check is succeeded
+  retries: 10
+  delay: 3

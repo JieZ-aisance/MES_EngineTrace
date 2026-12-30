@@ -34,19 +34,20 @@
     - database   # 里面会调用 backup：装好每天的备份以后，才建表
 
 - name: Install the Kubernetes cluster and import the images
-  hosts: k8s_server:k8s_agent   # 全部节点，控制节点在前：工作节点要用它生成的 token
-  serial: 1                     # 一台做完再做下一台。升级时也不会同时停止两台
+  hosts: k8s   # 全部节点。第一台建立集群，其他的用它生成的 token 加入
+  serial: 1    # 一台做完再做下一台。升级时也不会同时停止两台，剩下的两台仍然能投票
   become: true
   roles:
     - firewall
     - k3s
     - images
 
-# YAML 只要交给控制节点一次，pod 放在哪个节点由 K8s 决定
+# YAML 只要交给集群一次，所以只在第一台上执行。pod 放在哪些节点上由 K8s 决定
 - name: Run the application in the cluster
-  hosts: k8s_server
+  hosts: k8s[0]
   become: true
   roles:
+    - kube_vip   # 网站的入口，front 的检查要用到它
     - api
     - front
   tasks:
@@ -60,10 +61,11 @@
       #在 Ansible 里，localhost 就是运行 ansible-playbook 命令的那台机器
       become: false
 
-# 放在最后：复制失败时（例如这台机器的硬盘满了），不能挡住应用的部署和紧急回滚
+# mes-control 自己。放在最后：复制失败时（例如这台机器的硬盘满了），不能挡住应用的部署和紧急回滚
 # 清单里没有 backup 这一组时会跳过：备份只留在数据库服务器上
-- name: Install the copy of the backups
+- name: Protect mes-control and install the copy of the backups
   hosts: backup
   become: true
   roles:
+    - firewall
     - backup_copy

@@ -79,7 +79,7 @@
         - name: Stop the API
           ansible.builtin.command:
             cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} scale deployment/api --replicas=0"
-          delegate_to: "{{ groups['k8s_server'][0] }}"
+          delegate_to: "{{ groups['k8s'][0] }}"
           changed_when: true
 
         # 还有 pod 连着数据库时，下面不能改名
@@ -91,7 +91,7 @@
             cmd: >-
               k3s kubectl --namespace {{ kubernetes_namespace }} wait --for=delete pod --selector=app=api
               --field-selector=status.phase!=Failed,status.phase!=Succeeded --timeout=60s
-          delegate_to: "{{ groups['k8s_server'][0] }}"
+          delegate_to: "{{ groups['k8s'][0] }}"
           changed_when: false
 
         # 选错了备份文件时，还能用它恢复回来。停止 API 以后再备份，才包含最后写入的数据
@@ -137,12 +137,12 @@
         - name: Start the API
           ansible.builtin.command:
             cmd: "k3s kubectl --namespace {{ kubernetes_namespace }} scale deployment/api --replicas={{ api_replicas }}"
-          delegate_to: "{{ groups['k8s_server'][0] }}"
+          delegate_to: "{{ groups['k8s'][0] }}"
           changed_when: true
 
 # ---------- 3. 检查，通过以后才删除旧数据库 ----------
 - name: Check the application
-  hosts: k8s_server
+  hosts: k8s[0]
   become: true
   any_errors_fatal: true   # 检查失败就停止，保留旧数据库
   tasks:

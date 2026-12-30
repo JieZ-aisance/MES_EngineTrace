@@ -21,7 +21,7 @@
 
 # ---------- 2. 等待和检查 ----------
 # 新 pod 的端口能连接以后，K8s 才停止旧 pod。所以这里失败时，旧版本仍在工作
-# 失败时看原因，在控制节点上执行：
+# 失败时看原因，在任何一台 K8s 节点上执行：
 #   sudo k3s kubectl -n enginetrace get pods
 #   sudo k3s kubectl -n enginetrace logs deployment/api
 - name: Wait until this version of the API is running

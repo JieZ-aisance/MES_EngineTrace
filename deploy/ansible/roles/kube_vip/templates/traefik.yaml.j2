@@ -1,0 +1,24 @@
+# 由 Ansible 生成，不要在服务器上修改。要改就改项目里的 roles/kube_vip/templates/traefik.yaml.j2，再部署
+# Traefik 由 k3s 安装，我们只用 HelmChartConfig 改它的几个设置。交给 K8s 以后，k3s 会自动更新 Traefik
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    # 运行 2 个，尽量在不同的节点上：一台坏了，另一个继续接收请求
+    deployment:
+      replicas: 2
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: traefik
+        matchLabelKeys: ["pod-template-hash"]
+    service:
+      annotations:
+        # kube-vip 看到这一行，就把这个 IP 交给 Traefik 的 Service
+        kube-vip.io/loadbalancerIPs: "{{ virtual_ip }}"

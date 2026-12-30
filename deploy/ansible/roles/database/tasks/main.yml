@@ -17,8 +17,13 @@
   ansible.builtin.copy:
     dest: "/etc/postgresql/{{ database_postgresql_version }}/main/conf.d/enginetrace.conf"
     content: |
-      # 由 Ansible 管理，不要手动修改
+      # 由 Ansible 生成，不要在服务器上修改。要改就改项目里的 roles/database/tasks/main.yml，再部署
       listen_addresses = '*'
+      # K8s 节点突然断电时，它上面的 API 来不及关闭连接。大约 90 秒后清理这些连接（默认要两个多小时）
+      # 60 秒没有消息就开始询问，每 10 秒问一次，3 次没有回答就断开
+      tcp_keepalives_idle = 60
+      tcp_keepalives_interval = 10
+      tcp_keepalives_count = 3
     owner: postgres
     group: postgres
     mode: "0640"
