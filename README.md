@@ -1,9 +1,10 @@
-# MES_EngineTrace
+<a id="mes-enginetrace"></a>
+# MES_EngineTrace🇫🇷
 
-### 作者: 赵婕
+### Auteur : Jie Zhao
 ### Updated: 2026-12-31
 
-- [MES_EngineTrace](#project-gitlet)
+- [MES_EngineTrace](#mes-enginetrace)
    * [Introduction](#introduction)
    * [Démarche de développement avec AI Agents](#developpement)
    * [Déploiement simulé en usine : VM et conteneurs](#deploiement_vm_k8s)
@@ -14,21 +15,22 @@
 
 <a id="introduction"></a>
 ## Introduction
-MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线使用的 MES 软件。
-范围从铝合金铸造毛坯上线开始，到缸体加工完成、检验放行、可以送去装配为止。
-按照 ISA-95 的分层（第 0 到第 4 层），MES 属于第 3 层，位于 ERP和设备的监控与控制层之间。
-它接收 ERP 下达的生产订单和物料信息，向设备下发加工任务和工艺参数，采集加工结果并按 SN 追溯，再把完工、报废等汇总结果报给 ERP。
+MES_EngineTrace simule le logiciel MES utilisé sur une ligne d'usinage de blocs moteurs dans une usine de groupes motopropulseurs automobiles.
+Son périmètre commence à l'entrée en ligne du brut de fonderie en alliage d'aluminium et se termine quand le bloc est usiné, contrôlé et libéré, prêt à être envoyé à l'assemblage.
+Dans le modèle en couches ISA-95 (niveau 0 à niveau 4), le MES appartient au niveau 3, entre l'ERP et la couche de supervision et de contrôle des équipements.
+Il reçoit de l'ERP les ordres de production et les informations sur les matières, transmet aux équipements les tâches d'usinage et les paramètres de process, collecte les résultats d'usinage et assure la traçabilité par SN, puis remonte à l'ERP les résultats de synthèse, comme les pièces terminées et rebutées.
 
-本项目的技术栈如下
-- 数据库：采用postgreSQL，通过ef core（npgsql）和后端通信。
-- 后端： 采用N-tier架构，共分为4层，按照依赖关系从被依赖到依赖分别是domain层，persistence层，application层，以及api层。采用DDD 充血模式建模。
-- 前端 ： 采用blazor server。在这个架构下，插件不只加新页面，还能扩展已有页面。
-- 发布：依赖框架发布，运行时ASP.NET Core Runtime 10由ansible单独安装在相关虚拟机上。跨平台可用。
-- 部署 ： ansible部署到装有linux系统的虚拟机集群，一台虚拟机mes- control作为控制节点使用ansible管理其他虚拟机，一台虚拟机mes-db部署数据库，其余三台虚拟机mes-k8s-1,mes-k8s-2, mes-k8s-3作为。
-此外，因为linux图形化系统占用内存较多，我们使用本地电脑模仿工厂工位电脑。
+La pile technique du projet est la suivante
+- Base de données : PostgreSQL, qui communique avec le back-end via ef core (npgsql).
+- Back-end : architecture N-tier en 4 couches. Dans l'ordre des dépendances, de la plus dépendue à la plus dépendante : la couche domain, la couche persistence, la couche application et la couche api. Modélisation DDD avec un modèle de domaine riche.
+- Front-end : blazor server. Avec cette architecture, les plugins peuvent non seulement ajouter de nouvelles pages, mais aussi étendre les pages existantes.
+- Publication : publication dépendante du framework. api et front sont chacun construits dans une image Docker, et le runtime .NET est dans l'image.
+- Déploiement : un cluster de 5 machines virtuelles est créé et géré par ansible. Une machine virtuelle, mes-control, sert de nœud de contrôle et utilise ansible pour gérer les autres machines virtuelles,
+une machine virtuelle, mes-db, héberge la base de données, et les trois autres, mes-k8s-1, mes-k8s-2 et mes-k8s-3, sont les trois nœuds control plane de k8s. Ansible importe les images sur les trois nœuds, où elles s'exécutent dans des pods.
+De plus, comme un système linux avec interface graphique consomme beaucoup de mémoire, nous utilisons l'ordinateur local pour simuler l'ordinateur d'un poste de travail en usine.
 
 
-本项目的结构如下
+La structure du projet est la suivante
 
 ```text
 .
@@ -64,99 +66,100 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 ## Démarche de développement avec AI Agents
 
 
-### AI Agent角色功能设置及记忆管理
+### Rôles et configuration des AI Agents, gestion de la mémoire, à compléter
   - Julie-dev
   - Louis-Reviewer
   - Guillaume-Acceptance
 
-### 开发阶段
-- 第一阶段: 完成mes最小功能，一个缸体从 OP10 打码生成 SN，到 OP180 放行，每道工序在什么设备上做、结果如何、关键数据是多少，都能按 SN查出来。工序不合格时，这件缸体会被挂起，不能流到下一道。
+### Phases de développement
+- Phase 1 : réaliser les fonctions minimales du MES. Pour un bloc moteur, du marquage qui génère son SN à l'OP10 jusqu'à sa libération à l'OP180, le SN permet de retrouver sur quel équipement chaque opération a été réalisée, quel a été le résultat et quelles sont les données clés. Quand une opération est non conforme, le bloc est mis en attente et ne peut pas passer à l'opération suivante.
 
-- 第二阶段: 插件，例如刀具库管理等，动态加载到运行时。
+- Phase 2 : des plugins, par exemple la gestion du magasin d'outils, chargés dynamiquement à l'exécution.
 
-- 第三阶段: AI Agent功能融入后端。MCP辅助生成生产报告，提供优化建议，做智慧产线。
-
+- Phase 3 : intégrer des fonctions d'AI Agent dans le back-end. MCP aide à générer des rapports de production et propose des optimisations, pour construire une ligne de production intelligente.
 
 
 <a id="deploiement_vm_k8s"></a>
 ## Déploiement simulé en usine : VM et conteneurs
 
 
-### 虚拟机集群概况
-- 操作系统Linux Ubuntu 24.04
-- 因为我的个人电脑是macbook ARM芯片，不支持proxmox，因此使用multipass快速创建管理虚拟机。
-- 共5台虚拟机：
-   - mes-control：防火墙，安装ansible管部署，备份存储数据库备份文件的副本。
-   - mes-k8s-1：k8s控制节点，防火墙，前端，后端api装在容器里。装k8s的轻量发行版k3s。nginx由k3s的ingress提供。
-   - mes-k8s-2：k8s控制节点，防火墙，前端，后端api装在容器里。装k8s的轻量发行版k3s。nginx由k3s的ingress提供。
-   - mes-k8s-3: k8s控制节点，防火墙，前端，后端api装在容器里。装k8s的轻量发行版k3s。nginx由k3s的ingress提供。
-   - mes-db： 防火墙，数据库直接装在虚拟机上，每日自动备份。
+### Présentation du cluster de machines virtuelles
+- Système d'exploitation : Linux Ubuntu 24.04
+- Comme mon ordinateur personnel est un macbook avec une puce ARM, qui ne prend pas en charge proxmox, j'utilise multipass pour créer et gérer rapidement les machines virtuelles.
+- 5 machines virtuelles au total :
+   - mes-control : pare-feu, ansible installé pour gérer le déploiement, conserve des copies des fichiers de sauvegarde de la base de données.
+   - mes-k8s-1 : nœud control plane de k8s, pare-feu, front-end et back-end api installés dans des conteneurs. Exécute k3s, une distribution légère de k8s. Traefik est fourni par l'ingress de k3s.
+   - mes-k8s-2 : nœud control plane de k8s, pare-feu, front-end et back-end api installés dans des conteneurs. Exécute k3s, une distribution légère de k8s. Traefik est fourni par l'ingress de k3s.
+   - mes-k8s-3 : nœud control plane de k8s, pare-feu, front-end et back-end api installés dans des conteneurs. Exécute k3s, une distribution légère de k8s. Traefik est fourni par l'ingress de k3s.
+   - mes-db : pare-feu, base de données installée directement sur la machine virtuelle, sauvegarde automatique quotidienne.
   
-### k8s管理下的容器集群概况
-> 这里写k8s集群的概况，不按照虚拟机划分
-> 使用虚拟ip（kube_vip)解决一台vm挂掉后外部请求敲哪个ip的问题
-- 使用k3s，它是k8s的轻量发行版
-- 部署一个控制节点 controle-plane在mes-k8s-1上，以及一个工作节点在mes-k8s-2上。
-- pod里的内容 api front 的镜像
+### Présentation du cluster de conteneurs géré par k8s
+
+> Une ip virtuelle (kube_vip) résout la question de savoir vers quelle ip envoyer les requêtes externes quand une vm tombe en panne
+- Utilise k3s, une distribution légère de k8s
+- 3 nœuds control plane sont déployés, sur mes-k8s-1, mes-k8s-2 et mes-k8s-3.
+- Contenu des pods : les images api et front
 
 
-### 启动步骤
-克隆仓库，并进入根目录：
+### Étapes de démarrage
+Cloner le dépôt et aller dans le répertoire racine :
   ```bash
   git clone git@github.com:JieZ-aisance/MES_EnginTrace.git
   cd MES_EnginTrace
   ```
 
-需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
+Il faut d'abord installer [Multipass](https://canonical.com/multipass/install), le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) et [Docker Desktop](https://www.docker.com/products/docker-desktop/), et garder environ 8 Go de mémoire disponibles. Les scripts sont écrits en bash et n'ont été testés pour l'instant que sur macOS (puce Apple).
 
-#### 部署
-1. 创建 5 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
+#### Déploiement
+1. Créer 5 machines virtuelles Ubuntu, et configurer SSH et Ansible (peut être exécuté plusieurs fois)
 
    ```bash
    deploy/vm/create-vms.sh
    ```
    
 
-2. 发布应用程序的一个版本，包括构建api，front镜像和数据库建表
+2. Publier une version de l'application, ce qui comprend la construction des images api et front et la création des tables de la base de données
 
    ```bash
    deploy/app/publish.sh
    ```
 
-3. 在vm集群的控制机上用ansible部署
+3. Déployer avec ansible depuis la machine de contrôle du cluster de vm
 
    ```bash
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml'
    ```
    
-#### 演示
+#### Démonstration
+Ouvrir l'IP virtuelle affichée à la fin de l'étape 1, par exemple http://192.168.252.200
 
-4. 写入演示数据（1 张工单、4 块缸体，可以重复执行），然后在页面上查询下面的 SN。
+
+4. Charger les données de démonstration (1 ordre de fabrication, 4 blocs moteurs, peut être exécuté plusieurs fois), puis rechercher les SN ci-dessous sur la page.
 
    ```bash
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook demo-data.yaml'
    ```
 
-   | SN       | 状态                                       |
-   |----------|--------------------------------------------|
-   | `SN-107` | 走完 18 道工序，已放行                     |
-   | `SN-201` | OP60 泄漏超差，已报废                      |
-   | `SN-202` | OP150 缸孔直径超差，挂起，等待处置         |
-   | `SN-301` | 生产中，做完了 OP40                        |
+   | SN       | Statut                                                                  |
+   |----------|-------------------------------------------------------------------------|
+   | `SN-107` | Les 18 opérations sont terminées, libéré                                |
+   | `SN-201` | Fuite hors tolérance à l'OP60, rebuté                                   |
+   | `SN-202` | Diamètre d'alésage du cylindre hors tolérance à l'OP150, en attente de décision |
+   | `SN-301` | En production, OP40 terminée                                            |
 
-5. 演示部署故障
-   - 虚拟ip所在的虚拟机挂了后，虚拟ip换到活着的虚拟机上 此处的mes-k8s-1要根据实际的情况修改vm名称
+5. Démonstration de pannes du déploiement
+   - Quand la machine virtuelle qui porte l'ip virtuelle tombe en panne, l'ip virtuelle passe sur une machine virtuelle encore active. Ici, le nom de vm mes-k8s-1 est à modifier selon la situation réelle
 
      ```bash
       multipass stop mes-k8s-1
       ```
 
-   - pod 挂了
-     查看有哪些pod
+   - Un pod tombe en panne
+     Voir quels pods existent, à exécuter sur un nœud control plane, ici n'importe lequel parmi mes-k8s-1,2,3
      ```bash
-     sudo k3s kubectl get pods
+     sudo k3s kubectl get pods -n enginetrace
         ```
-     删除pod的命令行：
+     Commande pour supprimer un pod :
      ```bash
      sudo k3s kubectl delete pod <podName> -n enginetrace
         ```
@@ -165,32 +168,32 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 <a id="deploiement_docker"></a>
 ## Démarche de déploiement rapide avec Docker
  ```
-  浏览器 → front（Blazor）→ api（.NET）→ db（PostgreSQL）
+  Navigateur → front (Blazor) → api (.NET) → db (PostgreSQL)
   ```
 
-我们使用在docker容器中运行各个部分的镜像，
-其中，后端api，前端各自打包自己的镜像，
-而数据库postegreSQL用官方镜像。
+Nous exécutons l'image de chaque partie dans des conteneurs docker.
+Le back-end api et le front-end ont chacun leur propre image,
+tandis que la base de données PostgreSQL utilise l'image officielle.
 
-只需要安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)，不需要 .NET、Python 或 PostgreSQL。
+Il suffit d'installer [Docker Desktop](https://www.docker.com/products/docker-desktop/). .NET, Python et PostgreSQL ne sont pas nécessaires.
 
-快速启动命令
+Commandes de démarrage rapide
   ```bash
   git clone https://github.com/JieZ-aisance/MES_EnginTrace.git
   cd MES_EnginTrace
   docker compose -f deploy/docker/compose.yaml up --build
   ```
 
-第一次要下载镜像，需要等几分钟。看到 `changes: 92` 后，打开 http://localhost:8080 ，查询下面的 SN：
+La première fois, il faut télécharger les images, ce qui prend quelques minutes. Quand `changes: 92` s'affiche, ouvrir http://localhost:8080 et rechercher les SN ci-dessous :
 
-| SN | 状态 |
+| SN | Statut |
   |----|------|
-| `SN-107` | 可交付装配 |
-| `SN-201` | 报废 |
-| `SN-202` | 挂起 |
-| `SN-301` | 生产中 |
+| `SN-107` | Prêt pour l'assemblage |
+| `SN-201` | Rebuté |
+| `SN-202` | En attente |
+| `SN-301` | En production |
 
-按 `Ctrl+C` 停止。删除容器和全部演示数据：
+Appuyer sur `Ctrl+C` pour arrêter. Supprimer les conteneurs et toutes les données de démonstration :
 
   ```bash
   docker compose -f deploy/docker/compose.yaml down -v
@@ -200,14 +203,14 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 <a id="utiles"></a>
 ## Les références et les utiles
 
-1. 同类参考MES软件 qcadoo: https://github.com/qcadoo/mes
-2. 汽车动力总成发动机缸体精加工参考资料：/Users/jie_zhao_2025/MES_EnginTrace/docs/MachiningLine.md
+1. Logiciel MES similaire pris comme référence, qcadoo : https://github.com/qcadoo/mes
+2. Documentation de référence sur l'usinage de finition des blocs moteurs automobiles : /Users/jie_zhao_2025/MES_EnginTrace/docs/MachiningLine.md
 
 
 
 <a id="ai-mcp"></a>
-## Intégration de l'IA（第三阶段，计划中）
-MCP曾实时总结生成生产报告，包含产量，故障率，等 
+## Intégration de l'IA (phase 3, prévue)
+Il est prévu de générer des rapports de production via MCP : production, taux de conformité, causes de rebut
 
 
 
