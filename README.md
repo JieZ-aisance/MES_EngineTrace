@@ -1,13 +1,14 @@
 # MES_EngineTrace
 
 ### 作者: 赵婕
-### Updated: 2026-12-28
+### Updated: 2026-12-31
 
 - [MES_EngineTrace](#project-gitlet)
    * [Introduction](#introduction)
-   * [Démarche de développement](#developpement)
+   * [Démarche de développement avec AI Agents](#developpement)
    * [Déploiement simulé en usine : VM et conteneurs](#deploiement_vm_k8s)
    * [Démarche de déploiement rapide avec Docker](#deploiement_docker)
+   * [Intégration de l'IA MCP](#ai-mcp)
    * [Les références et les utiles](#utiles)
 
 
@@ -23,42 +24,52 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 - 后端： 采用N-tier架构，共分为4层，按照依赖关系从被依赖到依赖分别是domain层，persistence层，application层，以及api层。采用DDD 充血模式建模。
 - 前端 ： 采用blazor server。在这个架构下，插件不只加新页面，还能扩展已有页面。
 - 发布：依赖框架发布，运行时ASP.NET Core Runtime 10由ansible单独安装在相关虚拟机上。跨平台可用。
-- 部署 ： ansible部署到装有linux系统的虚拟机集群，一台虚拟机mes-db部署数据库，一台虚拟机mes-app部署前后端，还有一台虚拟机mes- control作为控制节点。
+- 部署 ： ansible部署到装有linux系统的虚拟机集群，一台虚拟机mes- control作为控制节点使用ansible管理其他虚拟机，一台虚拟机mes-db部署数据库，其余三台虚拟机mes-k8s-1,mes-k8s-2, mes-k8s-3作为。
 此外，因为linux图形化系统占用内存较多，我们使用本地电脑模仿工厂工位电脑。
 
 
 本项目的结构如下
 
-```
+```text
 .
-├── back/                                 
+├── back/
 │   ├── src/
-│   │   ├── EngineTrace.Api/              
-│   │   ├── EngineTrace.Application/     
-│   │   ├── EngineTrace.Persistence/      
-│   │   └── EngineTrace.Domain/           
+│   │   ├── EngineTrace.Api/
+│   │   ├── EngineTrace.Application/
+│   │   ├── EngineTrace.Domain/
+│   │   └── EngineTrace.Persistence/
 │   └── tests/
-│       ├── EngineTrace.Architecture.Tests/   
 │       ├── EngineTrace.Application.Tests/
+│       ├── EngineTrace.Architecture.Tests/
 │       ├── EngineTrace.Domain.Tests/
 │       └── EngineTrace.Persistence.Tests/
-├── front/                                
-│   └── src/
-│       ├── EngineTrace.Web/              
-│       └── EngineTrace.UI/               
-├── deploy/                              
-│   ├── ansible/                          
-│   ├── app/                              
-│   ├── db/                            
-│   ├── demo/                      
-│   └── vm/                             
-└── docs/                                 
+├── deploy/
+│   ├── ansible/
+│   │   ├── group_vars/
+│   │   └── roles/
+│   ├── app/
+│   ├── db/
+│   ├── demo/
+│   ├── docker/
+│   └── vm/
+├── docs/
+└── front/
+    └── src/
+        ├── EngineTrace.UI/
+        └── EngineTrace.Web/
 ```
 
 
 <a id="developpement"></a>
-## Démarche de développement
+## Démarche de développement avec AI Agents
 
+
+### AI Agent角色功能设置及记忆管理
+  - Julie-dev
+  - Louis-Reviewer
+  - Guillaume-Acceptance
+
+### 开发阶段
 - 第一阶段: 完成mes最小功能，一个缸体从 OP10 打码生成 SN，到 OP180 放行，每道工序在什么设备上做、结果如何、关键数据是多少，都能按 SN查出来。工序不合格时，这件缸体会被挂起，不能流到下一道。
 
 - 第二阶段: 插件，例如刀具库管理等，动态加载到运行时。
@@ -99,38 +110,28 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 需要先安装 [Multipass](https://canonical.com/multipass/install) 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，并留出约 3 GB 内存。脚本是 bash 写的，目前只在 macOS（Apple 芯片）上测试过。
 
 #### 部署
-1. 创建 4 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
+1. 创建 5 台 Ubuntu 虚拟机，配置好 SSH 和 Ansible（可以重复执行）
 
    ```bash
    deploy/vm/create-vms.sh
    ```
    
 
-
-
-
-
-
-
-2. 准备发布：编译好文件给服务器（mes-app）运行
+2. 发布应用程序的一个版本，包括构建api，front镜像和数据库建表
 
    ```bash
    deploy/app/publish.sh
    ```
 
-3. 一键部署
+3. 在vm集群的控制机上用ansible部署
 
    ```bash
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook site.yaml'
    ```
    
-#### 查看效果
-4. 查看虚拟机的IP，本机扮演工厂工位电脑，本机浏览器打开mes-app所在的IP地址，
-   ```bash
-   multipass list
-   ```
+#### 演示
 
-5. 写入演示数据（1 张工单、4 块缸体，可以重复执行），然后在页面上查询下面的 SN。
+4. 写入演示数据（1 张工单、4 块缸体，可以重复执行），然后在页面上查询下面的 SN。
 
    ```bash
    multipass exec mes-control -- bash -c 'cd ~/deploy/ansible && ~/.venvs/ansible/bin/ansible-playbook demo-data.yaml'
@@ -143,10 +144,22 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
    | `SN-202` | OP150 缸孔直径超差，挂起，等待处置         |
    | `SN-301` | 生产中，做完了 OP40                        |
 
-   不执行这一步，查询任何 SN 都会显示"不存在"，这是正常的
+5. 演示部署故障
+   - 虚拟ip所在的虚拟机挂了后，虚拟ip换到活着的虚拟机上 此处的mes-k8s-1要根据实际的情况修改vm名称
 
-虚拟机的 IP 变化后（例如重建了虚拟机），要按顺序重跑第 1 步和第 3 步
+     ```bash
+      multipass stop mes-k8s-1
+      ```
 
+   - pod 挂了
+     查看有哪些pod
+     ```bash
+     sudo k3s kubectl get pods
+        ```
+     删除pod的命令行：
+     ```bash
+     sudo k3s kubectl delete pod <podName> -n enginetrace
+        ```
 
 
 <a id="deploiement_docker"></a>
@@ -184,76 +197,17 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
   ```
 
 
-
-
 <a id="utiles"></a>
 ## Les références et les utiles
 
+1. 同类参考MES软件 qcadoo: https://github.com/qcadoo/mes
+2. 汽车动力总成发动机缸体精加工参考资料：/Users/jie_zhao_2025/MES_EnginTrace/docs/MachiningLine.md
 
 
 
-
-
-## 架构
-
-n-tier大单体后端架构 四层架构 backend/src/ ├── EngineTrace.Api/ → 引用 Application 使用minimal api，未使用user-controller
-├── EngineTrace.Application/ → 引用 Persistence、Domain ├── EngineTrace.Persistence/ → 引用 Domain，安装 EF Core └──
-EngineTrace.Domain/ → 不引用任何项目
-
-前端用 Blazor（C#），数据库用 PostgreSQL（本地用 Docker Compose 运行，见 docs/ArchitectureDecisions.md）
-
-## ERP, MES, PLC (CNC)职责界限 -- 依据 ISA 95
-
-### 1，现场设备，工人也算这里
-
-### 2，基本控制层：
-
-    2-1）组成：由PLC等自动控制系统组成；
-    2-2）功能：稳定和调整生产过程的参数，对生产设备的基本控制操作
-
-### 3，监控与操作控制层（SCADA和DCS）
-
-    3-1）组成：
-    3-2)功能：用于监视和控制生产操作，该层实现生产过程的实时监控和数据收集，给操作员提供生产过程的实时监控和数据反馈，面向一条流水线，一个车间
-    3-3）例子：工厂控制时中的SCADA系统，实时监控汽车生产线上各个流程的状态（装配进度，工件数等）
-
-### 4， MES 制造运营管理层
-
-    4-1）
-    4-2）功能：负责执行和协调生产任务，主要包括：生产计划执行，质量监控，库存管理，维护管理
-    4-3）例子：跟踪每辆车的装配进度，管理车间库存，实时更新生产状态，系统显示订单状态，生产任务的优先级，质量控制数据等
-
-### 5，ERP 企业管理计划
-
-    5-1）
-    5-2）功能：供应链管理，财务管理，订单管理，人力资源等
-
-## 数据交换
-
-ERP ──生产订单、物料信息──→ MES ERP ←──完工数量、报废、物料消耗── MES
-
-MES ──这个 SN、用几号程序、工艺参数──→ PLC / CNC MES ←──开始、完成、结果、测量值、报警、换刀── PLC / CNC
-
-外部一律模拟
-
-- ERP：用种子数据或一个"导入工单"接口代替
-- PLC/CNC：做一个模拟上报的 API 或脚本，发送开始、完成和测量值
-
-## 可观测性软件
-Grafana， otel， splunk
-
-## AI 融入
-
+<a id="ai-mcp"></a>
+## Intégration de l'IA（第三阶段，计划中）
 MCP曾实时总结生成生产报告，包含产量，故障率，等 
 
-## 发布方式
-1. 依赖框架发布： 部署到一台linux虚拟机
-2. 自包含发布
 
 
-## agent 记忆管理
-
-cd /Users/jie_zhao_2025/MES_EnginTrace/back
-claude --resume julie-dev
-
-另外两个窗口用 claude --resume louis-reviewer 和 claude --resume guillaume-acceptance。
