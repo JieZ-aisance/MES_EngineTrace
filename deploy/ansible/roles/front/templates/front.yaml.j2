@@ -1,0 +1,120 @@
+# 由 Ansible 生成，不要在服务器上修改。要改就改项目里的 roles/front/templates/front.yaml.j2，再部署
+# 和 roles/api/templates/api.yaml.j2 相同的设置，解释写在那个文件里
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: front
+  namespace: {{ kubernetes_namespace }}
+spec:
+  replicas: {{ front_replicas }}
+  selector:
+    matchLabels:
+      app: front
+  template:
+    metadata:
+      labels:
+        app: front
+      annotations:
+        # 密钥变了，就重建 pod
+        key-hash: "{{ front_master_key | hash('sha256') }}"
+    spec:
+      shareProcessNamespace: true
+      automountServiceAccountToken: false
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: front
+          matchLabelKeys: ["pod-template-hash"]
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: front
+          image: docker.io/library/enginetrace-front:{{ release }}
+          imagePullPolicy: Never
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            # api 是 Service 的名字，由 CoreDNS 变成 IP
+            - name: Api__BaseUrl
+              value: http://api:8080/
+            - name: Factory__TimeZone
+              value: {{ front_factory_time_zone }}
+            # 从这个文件夹读取密钥，不自己生成
+            - name: ReadOnlyDataProtectionKeyDirectory
+              value: /keys
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 2
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: {{ front_memory_limit }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: keys
+          secret:
+            secretName: front
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: front
+  namespace: {{ kubernetes_namespace }}
+  annotations:
+    # 页面的状态保存在 pod 的内存里，所以同一个浏览器要一直连到同一个 pod
+    # Traefik 第一次回答时发一个 cookie，记住是哪个 pod
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: front
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httponly: "true"   # 网页里的脚本不能读取
+    traefik.ingress.kubernetes.io/service.sticky.cookie.samesite: lax
+spec:
+  selector:
+    app: front
+  ports:
+    - port: 8080
+---
+# Ingress：交给 Traefik 执行的规则。从 80 端口进来的所有请求，都转给 Service front
+# api 没有 Ingress，所以浏览器不能直接访问它
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: front
+  namespace: {{ kubernetes_namespace }}
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: front
+                port:
+                  number: 8080

@@ -1,0 +1,23 @@
+---
+# 内部使用，不需要覆盖
+# 所有节点都是控制节点。清单里的第一台建立集群，其他的用它的地址和 token 加入。加入以后，几台完全平等
+k3s_first_node: "{{ groups['k8s'] | first }}"
+k3s_is_first: "{{ inventory_hostname == k3s_first_node }}"
+
+# 集群内部的两个网段，K8s 的默认值：pod 的 IP，和 Service 的 IP
+k3s_internal_networks:
+  - 10.42.0.0/16
+  - 10.43.0.0/16
+
+# 只对其他节点开放的端口：[端口, 协议]
+k3s_node_ports:
+  - ["6443", tcp]    # K8s 的管理接口
+  - ["2379", tcp]    # etcd：读写集群的状态
+  - ["2380", tcp]    # etcd：几台之间同步和投票
+  - ["8472", udp]    # 不同节点上的 pod 互相通信
+  - ["10250", tcp]   # 读取其他节点的日志和监控数据
+
+# 应该有的规则：[[来源 IP, 端口, 协议], ...]，每个其他节点的 IP 和每个端口组合一次
+k3s_node_rules: >-
+  {{ groups['k8s'] | difference([inventory_hostname]) | map('extract', hostvars, 'ansible_host')
+     | product(k3s_node_ports) | map('flatten') | list }}

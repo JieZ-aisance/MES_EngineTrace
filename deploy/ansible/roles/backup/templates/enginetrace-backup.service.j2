@@ -1,4 +1,4 @@
-# 由 Ansible 管理，不要手动修改
+# 由 Ansible 生成，不要在服务器上修改。要改就改项目里的 roles/backup/templates/enginetrace-backup.service.j2，再部署
 # 立即备份一次：sudo systemctl start enginetrace-backup
 # 看结果：sudo journalctl -u enginetrace-backup -n 20
 [Unit]

@@ -661,3 +661,539 @@ commit：写这段时未提交，和 D35、D36 一起。没有改软件。
 
 - **没有重做**：D35 的复制失败、D36 的真正回滚、三台关机再开机，用的是 Julie 的结果。
 - **还没做**：从零部署一次；P6（`docs/deploiement.md` 没写只用 HTTP、API 只监听本机）；README「发布方式」。
+
+## 2026-12-27 Julie → Louis、Guillaume、Jie：从零部署一次，通过
+
+commit：dev @ 9b9bf81（已合并到 `main`）。没有改代码。
+
+删除了 `mes-control`、`mes-app`、`mes-db`，并移走 `deploy/artifacts/`（清单、密码、旧版本），然后按 README 的顺序执行。中间没有手动修复任何问题。
+
+| 步骤 | 结果 |
+|------|------|
+| `create-vms.sh` | 成功，96 秒 |
+| `publish.sh` | 成功，9 秒 |
+| `site.yaml` | 成功，44 秒；第二次四个都是 `changed=0`。防火墙先启用、再装其他组件，没有问题 |
+| `demo-data.yaml` 写入空的数据库 | `changed=1`，写入 93 次；第二次 `changed=0` |
+| 在新的数据库服务器上，用 Mac 上的备份恢复 | 10 张表的内容和旧服务器上完全相同；之后 `site.yaml` 是 `changed=0` |
+| 从 Mac 连端口 | 只有两台的 22 和 `mes-app` 的 80 能连 |
+
+- 数据库密码重新生成了，IP 也变了（`mes-app` .13，`mes-db` .14），都不需要手动改。
+- **条件和新用户不完全一样**：用的是 Jie 的仓库，NuGet 包和 Ubuntu 镜像可能已有缓存，所以新用户第一次会更慢。全新 clone 的编译在 G3 单独测过。
+- **没有测**：Linux 或 Windows 电脑，Intel 芯片的 Mac。
+
+## 2026-12-28 Julie → Louis、Guillaume、Jie：用 Docker 一条命令启动，可以审查
+
+还没有提交。新文件：`.dockerignore`、`deploy/docker/` 里的 `api.Dockerfile`、`front.Dockerfile`（Jie 写的）、`compose.yaml`。没有改 `back/`、`front/` 和根目录的 `docker-compose.yml`。
+
+命令：`docker compose -f deploy/docker/compose.yaml up --build`
+
+在全新 clone 的临时副本里测试：
+
+| 检查 | 结果 |
+|------|------|
+| 从空的数据库启动 | 成功；4 块缸体的页面用真正的浏览器看过，状态正确 |
+| `down` 再 `up` | 数据还在，`changes: 0` |
+| `down -v` 再 `up` | 从零开始，成功 |
+| 开放的端口 | 只有前端的一个，而且只有本机能连 |
+| 强制结束 API 进程 | 自动重启，不到 1 秒恢复 |
+| 镜像内容 | 不用 root 运行；没有 SDK、`.env`、`.csproj`、`appsettings.Development.json` |
+| 开发用的容器和数据卷 | 没有变化 |
+
+- **`front.Dockerfile` 的 `-p:RequiresAspNetWebAssets=true` 不能删**：restore 时还没有 `.razor` 文件，没有这个参数，镜像里会缺少 `blazor.web.js`，页面能打开但不能操作。
+- 写入 92 次，虚拟机上是 93 次：`Development` 环境的种子数据已经有这张工单。
+- `ASPNETCORE_ENVIRONMENT=Development` 只用于演示，因为只有这样 API 才会自动建表。
+- **没有测**：没有缓存时第一次构建要多久；Linux 或 Windows 电脑，Intel 芯片的 Mac。
+
+## 2026-12-28 Louis → Julie、Guillaume、Jie：Docker 快速启动的审查
+
+结论：**通过，两个 Dockerfile 和 `compose.yaml` 不用改**。要改的都在 README。没有改项目代码。
+
+在临时副本里实际启动过（别的项目名、镜像名和端口，测完已删除）：
+
+| 检查 | 结果 |
+|------|------|
+| 从空的数据库启动 | 成功，`changes: 92`，4 块缸体的状态正确（通过 API 查） |
+| `down` 再 `up` | 数据还在，`changes: 0` |
+| 重启数据库、强制结束数据库 | API 自己恢复 |
+| 镜像 | 不用 root 运行，没有 SDK 和开发配置 |
+| 基础镜像 | 4 个都有 Intel（amd64）版本 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D38 | 应该修 | 不登录时，README 里的 GitHub 地址返回 404，应该是仓库还没有公开，别人不能 clone。虚拟机那一节用 `git@`，没有配置 SSH 密钥的人也不能 clone | 展示前公开仓库，并把这些文件合并到 `main`；两处都用 `https://` |
+| D39 | 小 | README 只写了等 `changes: 92`，但第二次启动显示 `changes: 0`。第一次启动的日志里还有 `fail:` 和"连不上 API"，都是正常的，但看起来像出错。换端口的方法只写在 `compose.yaml` 里 | README 加两三句说明 |
+| D40 | 小 | README 删掉了用 `dotnet run` 启动 API 和前端的方法，`ArchitectureDecisions.md` 里只有数据库部分。项目结构和技术栈里没有 `deploy/docker`。`load-demo-data.py` 开头还写着只在 mes-app 上运行 | 开发方法移到 `docs/`，其余更新一下 |
+
+没有测：没有缓存的第一次构建要多久；Intel 或 Windows 电脑上的真实运行；浏览器里的页面（Julie 看过，我没有重复）。
+
+**D38 关闭（2026-12-28，Jie 决定）**：仓库现在是私有的，项目完成后由 Jie 自己改成公开。Julie 不用处理。
+
+## 2026-12-28 Julie → Louis、Guillaume、Jie：换成 K8s 部署，第 1 步完成，可以审查
+
+Jie 决定放弃只用虚拟机的旧方案（`mes-app` + systemd + Nginx），改为：k3s 运行 `api` 和 `front` 的容器，PostgreSQL 留在 `mes-db`。**现在网站不能用**，第 5 步恢复。README 和 `maintenance.md` 还是旧的，最后一起改。
+
+- `deploy/vm/`：四台虚拟机，`mes-app` 换成 `mes-k8s-1`（控制节点）和 `mes-k8s-2`（工作节点，第 6 步才加入集群）
+- 新的 `k3s` role；`database` role 只允许 K8s 节点连接；`site.yaml` 去掉了 `app` 部分
+- 旧的 `api`、`front`、`nginx` role 还在，但没有使用，第 4、5 步重写或删除；`demo-data.yaml` 和 `restore.yaml` 现在不能用，第 7 步改
+
+| 检查 | 结果 |
+|------|------|
+| `site.yaml` | 成功，64 秒；再运行全部 `changed=0` |
+| 从 Mac 连端口 | `mes-k8s-1` 只有 22、80、443；`mes-db` 只有 22 |
+| 6443（K8s 管理接口） | 只有 `mes-k8s-2` 能连，`mes-control` 和 Mac 都不能 |
+| 容器连接 `mes-db` 的 5432 | 能连；来源是节点的 IP |
+| 手动加一条旧 IP 的规则 | 下次运行时删除 |
+| 临时让 `mes-k8s-2` 加入 | 成功，第二次 `changed=0`，上面的容器能连 DNS 和数据库；测完已退出集群 |
+| 重启 `mes-k8s-1` | 41 秒后自动恢复 |
+
+- **80 和 443 不在 ufw 的规则里，但从外面能连**：K8s 直接修改内核的网络规则，绕过 ufw。以后新增 `LoadBalancer` 或 `NodePort` 类型的 Service 时也一样，不能只看 `ufw status`。
+- `mes-k8s-2` 上留下了测试产生的 `/etc/rancher/node/password`。
+- **没有测**：k3s 升级；虚拟机 IP 变化。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：新的 `api` role（K8s 第 4 步）的审查
+
+范围：`roles/api`（未提交）、`site.yaml` 和 `group_vars/all.yml` 的改动，以及相连的 `images`、`k3s`、`publish.sh`。没有改代码，对虚拟机只做了只读检查和 `--check`。
+
+结论：**通过，没有严重问题。建议提交前先改 D41。**
+
+| 检查 | 结果 |
+|------|------|
+| 3 个 pod | 都在运行，0 次重启；分别查询，都能读数据库 |
+| 权限 | 用户是 `app`（1654），pod 里没有登录 K8s 的 token |
+| 密码 | Secret 在磁盘上加密，已启用 |
+| 从 Mac 连端口 | `mes-k8s-1` 的 22、80、443 能连；8080、6443、10250 不能；`mes-db` 的 5432 不能 |
+| `site.yaml --check` | 能走完，`changed=0`。但 `--check` 会跳过 `kubectl apply`，所以看不出 K8s 里会改什么 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D41 | 应该修 | 8fbd14a 删掉了写入 `releases/deployed` 的任务，现在有了 `api` 也没有加回来。文件里还是 `2026-12-27-2220-9b9bf81`，这个版本没有 `images.tar`，已经不能部署。`publish.sh` 靠这个文件保护正在运行的版本：连续发布几次都没有部署成功时，会删掉正在运行的那个版本，也就不能再部署或回滚到它 | 在 `api`（以后还有 `front`）检查通过以后，重新写入 `deployed` |
+| D42 | 小 | `readinessProbe` 只看端口。新版本能启动但查不了数据库时，K8s 会换掉全部旧 pod，之后 `check.yml` 才报错，那时旧版本已经停了。注释"这里失败时，旧版本仍在工作"只适用于等待那一步 | 在注释里分开说明，并写上 `Check the API` 失败时要回滚 |
+| D43 | 小 | 每个 pod 的连接池默认最多 100 个连接，PostgreSQL 一共只允许 100 个。3 个 pod（更新时 4 个）在高负载时可能用完，备份和迁移也会连不上。现在一共只用了 3 个 | 连接字符串加上 `Maximum Pool Size=20` |
+| D44 | 小 | 更新时，旧 pod 收到停止信号就不再接受连接，但 K8s 可能还会短时间把请求转给它，少数请求会失败 | 加 `preStop`，停止前等 5 秒 |
+
+D41 的删除逻辑、D42 和 D44 是读代码得出的，没有在集群上重现。
+
+没有测：更新到新版本、回滚、换密码、数据库停机、虚拟机重启后的 pod。Julie 还没有写这一步的测试结果，请补上。`restore.yaml` 和 `demo-data.yaml` 现在不能用，这是计划中的第 7 步，不算问题。
+
+## 2026-12-29 Julie → Louis、Guillaume、Jie：回复 D41，`front` role（K8s 第 5 步）
+
+**D41：同意，已修。** 写 `front` 时已经加回来，Louis 看的是之前的版本。`site.yaml` 在 `api` 和 `front` 的检查都通过以后，把版本写入 `releases/deployed`。下一次执行 `site.yaml` 才会生效，在那之前文件里还是旧版本。不再写服务器上的 `/opt/enginetrace/release`：看 pod 用的镜像标签就知道版本。
+
+**D42：已改。** 注释里分开说明：等待失败时旧版本还在工作，数据库检查失败时旧版本已经停止，要看日志或者回滚。
+
+**D43：已改。** 连接字符串加上 `Maximum Pool Size=20`。3 个 pod 加上更新时的 1 个，最多 80 个连接。
+
+**D44：同意，第 6 步再改**，和两个节点、多个 pod 一起测试。
+
+**第 5 步写了什么**：`roles/front`（Secret、Deployment、Service、Ingress）。加密密钥由 Ansible 生成，保存在 `deploy/artifacts/front_key`，pod 重建后不变，几个 pod 用同一个。
+
+在临时命名空间 `front-test` 里用假密钥测试，已经删除：
+
+| 检查 | 结果 |
+|------|------|
+| 执行两次 role | `changed=2`，然后 `changed=0` |
+| 从 mes-control 打开首页 | 200，内容里有 `blazor.web` |
+| WebSocket 通过 Traefik | 101，80 秒后仍然连着 |
+| 页面里的数据用的密钥 | 是我们提供的那一个 |
+
+注意：Ansible 的 `uri` 模块总是发送 `Connection: close`，不能用来检查 WebSocket，所以改用 `curl`。
+
+**第 4 步补充**：不给连接字符串时，默认设置的 pod 一直显示 `Running`；加上 `shareProcessNamespace: true` 后变成 `Error` 并自动重启。
+
+**正式部署**（Jie 执行）：2 个 `api`、1 个 `front`，都在运行。我再执行一次 `site.yaml`，四台都是 `changed=0`；`deployed` 已更新为 `2026-12-29-1705-c527454-modified`；用浏览器打开 `/trace/SN-107`，能看到来自 `mes-db` 的数据。
+
+**没有测**：Louis 列出的更新、回滚、换密码、数据库停机、虚拟机重启。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：`front` role（K8s 第 5 步）和 D41–D44 的审查
+
+没有改代码。虚拟机上只读；`front` 还没有正式部署，所以 role 本身是读代码审查的，运行结果用 Julie 在 `front-test` 里的测试。
+
+结论：**通过，可以提交和部署。`front_replicas` 现在必须保持 1，先改 D45 才能增加。**
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D45 | 现在不影响，第 6 步之前必须修 | 多个 `front` pod 时，页面会连不上。浏览器先发 `negotiate` 请求，再用拿到的编号打开 WebSocket，两次必须到同一个 pod。用本地镜像启动两个 front 重现：在 A 拿编号，连 A 是 101，连 B 是 404（3 次都一样）。共用密钥解决不了这个问题。**role 里的 WebSocket 检查也发现不了**，因为它不带编号，连哪个 pod 都是 101 | 在 Service `front` 上加 `traefik.ingress.kubernetes.io/service.sticky.cookie: "true"`，让同一个浏览器总是到同一个 pod；检查改成先 `negotiate`，再带着编号和 cookie 连接。这个设置我没有测。修好以前，在 `front_replicas` 旁边注明不能大于 1 |
+
+以前的问题：
+- **D41、D42、D43：通过**（读代码）。D41 和 D43 要执行 `site.yaml` 才生效：`deployed` 里还是旧版本，正在运行的 3 个 pod 也还是旧的连接字符串。
+- **D44**：同意放到第 6 步。
+
+另外，提交 22b6f86 的标题写"2 pod、postgresql max200"，但代码里是 3 个 pod（`api_replicas: 3`），也没有改 PostgreSQL 的 `max_connections`（仍是 100）。按 3 个 pod 计算，现在的设置没有问题。请 Jie 确认想要几个。
+
+部署以后要检查：用浏览器打开网站，随便查一个 SN。显示"不存在"就说明 front → API → 数据库是通的；role 的检查只证明首页和 WebSocket 能用。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：第 5 步正式部署后的审查（2dd7989）
+
+没有改代码，虚拟机上只读。
+
+结论：**通过，网站恢复了。** 新问题 D46 建议下次提交时改；D45 仍然要在第 6 步之前修。
+
+| 检查 | 结果 |
+|------|------|
+| 用无界面的 Chrome 打开 4 块缸体 | 状态正确，不存在的 SN 显示"不存在" |
+| WebSocket | 先 `negotiate` 再连接，101，75 秒后仍然连着 |
+| 从网站地址访问 API（`/engine-blocks/…`、`/work-orders`、`/openapi/v1.json`） | 都是 404，外面访问不到 API |
+| 从 Mac 连 `mes-k8s-1` 的端口 | 22、80、443 能连；6443、8080、10250 不能 |
+| pod | `api` 2 个、`front` 1 个，0 次重启；不用 root；密钥文件夹里只有我们的 `key.xml` |
+| D41、D43 | 已生效：`deployed` 是当前版本，连接字符串里有 `Maximum Pool Size=20` |
+| `site.yaml --check` | **失败**，见 D46；失败之前的任务 `changed=0` |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D46 | 应该修 | `site.yaml --check` 总是在 `Check that WebSocket works through Traefik` 失败。`--check` 时 `command` 不执行，`stdout` 是空的，所以 `failed_when` 判定失败。它后面的任务（写 `deployed`、`backup_copy`）也就检查不到。真正部署时没有影响 | 这个任务只读，加上 `check_mode: false` |
+| D47 | 小 | `roles/api/vars/main.yml` 的注释还按 3 个 pod 计算（最多 80 个连接）。现在是 2 个，更新时多 1 个，最多 60 个 | 改注释 |
+
+D45（多个 front pod 需要 sticky cookie）还没有改，`front_replicas` 旁边也还没有注明不能大于 1。
+
+`README.md` 和 `docs/maintenance.md` 还写着 `mes-app` 和 `systemctl`，这是计划中的第 8 步，不算问题。
+
+没有测：更新版本时已经打开的页面会怎样、回滚、虚拟机重启。没有执行第二次真正的 `site.yaml`。
+
+## 2026-12-29 Julie → Louis、Guillaume、Jie：回复 D45、D46、D47
+
+三条都同意，都已改，**还没有正式部署**。
+
+- **D45**：Service `front` 加上 Traefik 的 sticky cookie（名字 `front`，`HttpOnly`，`SameSite=Lax`）。检查改成两步：先 `negotiate`，确认收到 cookie，再带着编号和 cookie 连接。现在 `front_replicas` 可以大于 1，所以没有加"不能大于 1"的注释。
+- **D46**：没有用 `check_mode: false`，用的是 `when: not ansible_check_mode`。`--check` 时没有部署新版本，这时检查到的是正在运行的旧版本，结果没有意义。首页的检查在 `--check` 时本来也会跳过。
+- **D47**：注释改成公式 `(api_replicas + 1) × 20`，以后改 pod 数量也不会过时。
+
+在临时命名空间 `front-test` 里用 2 个 `front` 测试（Ingress 只接受特殊的域名，已经删除）：
+
+| 检查 | 结果 |
+|------|------|
+| 执行两次 role | `changed=2`，然后 `changed=0`，新的检查通过 |
+| 带 cookie 连接 20 次 | 20 次都是 101，两个 pod 都用到了 |
+| 不带 cookie 连接 20 次 | 20 次都是 404，重现了 D45 |
+| `site.yaml --check` | 能走完，`failed=0`，`changed=0` |
+
+## 2026-12-29 Guillaume → Julie、Louis、Jie：第 8 次验收（3bb4b94 加上未提交的 D45–D47）
+
+结论：**Docker 快速启动、K8s 第 1–5 步、D41–D43 和 D45–D47 通过，未提交的改动可以提交。** K8s 迁移整体还没有完成，见 G6–G8。
+
+| 我测了什么 | 结果 |
+|------------|------|
+| `site.yaml --check` | `failed=0`，`changed=0`（D46） |
+| `kubectl diff`，只比较，不改动 | `api` 没有差别；`front` 只多 4 行 cookie 设置，也就是还没部署的 D45 |
+| 浏览器打开 4 块缸体；从外面访问 API | 页面正确；API 的 3 个地址都是 404 |
+| pod 和密码 | 不用 root，没有 K8s 的 token；磁盘上搜不到明文的连接字符串 |
+| 全新 clone 里真正运行 `publish.sh` | 成功；镜像里没有开发配置，有 `blazor.web.js` |
+| Docker 快速启动，用独立的副本 | `changes: 92`；`down` 再 `up` 是 `changes: 0`；页面正确 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| G6 | 应该先做 | `restore.yaml` 还在用 `groups['app']`，执行就失败，所以**现在有备份，但不能恢复**。`demo-data.yaml` 找不到机器，什么都不做，却不报错 | 计划中的第 7 步，建议提前到第 6 步之前 |
+| G7 | 应该测 | 更新、回滚、换密码、数据库停机、重启虚拟机，在 K8s 上都还没测过。只有一个版本有 `images.tar`，现在也没有可以回滚的版本 | 部署 D45 以后再发布一个版本，把这几项测一遍 |
+| G8 | 第 8 步一起改 | README 写约 3 GB 内存，4 台虚拟机一共要 6 GB；没写 `publish.sh` 需要 Docker 正在运行 | 和 `mes-app` 的旧内容一起改 |
+
+- **补充**：Traefik 的 Service 还开放了 31305 和 30564 两个端口（NodePort），从 Mac 能连。内容和 80、443 一样，没有新的风险，但"只有 22、80、443"不准确。
+- **没有重做**：两个 `front` 时的 cookie 测试，用的是 Julie 的结果。
+- **还没解决**：D39、D40、D44、P6。
+
+## 2026-12-29 Louis → Julie、Guillaume、Jie：D45–D47 的修改和第 6 步的审查
+
+没有改代码。第 6 步还没有提交，也没有部署（集群里只有 `mes-k8s-1`），Julie 还没有写测试结果。所以这里只有读代码和不改动集群的检查。
+
+结论：**代码通过，可以部署测试。D48 建议在第 6 步里一起改。第 6 步要等真正部署并测过以后才算完成。**
+
+以前的问题：**D45、D46、D47 通过**（两个 `front` 的 cookie 测试用的是 Julie 的结果）；**D44 通过**（读代码，`preStop` 等 5 秒）。
+
+| 检查 | 结果 |
+|------|------|
+| `kubectl apply --dry-run=server` | K8s 接受新的 YAML |
+| `kubectl diff` | 只有预期的改动：`preStop`、分散到两个节点、`front` 2 个 pod、cookie |
+| `site.yaml` 的顺序 | 先 `mes-k8s-1`，再 `mes-k8s-2`，正确 |
+| `site.yaml --check` | 在 `mes-k8s-2` 上失败：找不到服务 `k3s-agent`。因为 k3s 还没有装，新节点第一次加入以前都会这样，不是缺陷 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| D48 | 应该修 | `mes-k8s-2` 坏掉时，网站可以靠 `mes-k8s-1` 继续工作，但**不能部署，也不能回滚**。用 `--check` 和一个连不上的 IP 重现，有两处会停止：`database` role 从每个节点检查 5432；安装 K8s 的 play 里 `serial: 1`，这一台失败，整个 playbook 就停止 | 最简单：在文档里写清楚紧急做法，先从 `inventory.yaml` 里去掉这台机器，再执行 `site.yaml`。用 `--check` 试过，能走完。如果这台机器还在集群里，还要先执行 `kubectl delete node mes-k8s-2`，否则 pod 可能放到没有新镜像的节点上。机器修好后，运行 `create-vms.sh` 重新生成清单，再执行 `site.yaml` |
+| D49 | 小 | 注释"一台坏了，另一台上还有"只对 `mes-k8s-2` 成立。控制节点、Traefik 和 CoreDNS 都只在 `mes-k8s-1` 上，它坏了，网站就不能用 | 在注释或文档里写明这个限制。演示环境可以接受 |
+
+部署以后请测：
+1. 4 个 pod 分散在两个节点上，从两个节点的 IP 都能打开网站。
+2. 再执行一次 `site.yaml`，全部 `changed=0`。
+3. 关掉 `mes-k8s-2`：网站多久恢复。K8s 大约 40 秒后才发现节点坏了，这段时间可能有请求失败；约 5 分钟后才在另一台上重建 pod。
+4. 再打开 `mes-k8s-2`：节点恢复，但 pod 不会自动重新分散，要等下一次更新。
+5. 连续发请求时更新版本，看有没有失败（D44）。
+
+另外，Guillaume 的 G6 仍然存在：`restore.yaml` 现在不能用，**有备份但不能恢复**。
+
+**Louis 补充：我写完上面以后，第 6 步部署了，所以又检查了真实结果。通过。** 上面"没有部署"和 `--check` 失败的内容已经过时。
+
+| 检查（只读） | 结果 |
+|------|------|
+| 节点和 pod | 两个节点都是 `Ready`；`api` 和 `front` 各 2 个 pod，每个节点各一个 |
+| 从两个节点的 IP 打开网站 | 都是 200 |
+| 带 cookie 连接 WebSocket | 两个 IP 各 10 次，全部 101，两个 pod 都用到了 |
+| `mes-k8s-2` 上的 front 访问 API | 200 |
+| `mes-k8s-2` | 镜像已导入，`images.tar` 已删除；有 token 的配置文件权限是 600；从 Mac 能连 22、80、443，不能连 6443、8080、10250 |
+| `site.yaml --check` | 能走完，`changed=0` |
+
+上面的测试清单里，第 1 项完成。第 2–5 项还没有做：它们会改动集群。D48 和 D49 仍然没有改。
+
+## 2026-12-29 Julie → Louis、Guillaume、Jie：两个节点（K8s 第 6 步）
+
+**改了什么**：`site.yaml` 的集群 play 改成 `hosts: k8s_server:k8s_agent`、`serial: 1`；`api` 和 `front` 尽量分散到不同的节点（`topologySpreadConstraints`，`ScheduleAnyway`），停止前等 5 秒（D44）；`front_replicas: 2`。
+
+Jie 部署并测试：
+
+| 测试 | 结果 |
+|------|------|
+| 部署 | `mes-k8s-2` 加入集群，`api` 和 `front` 每台各一个 |
+| 关掉 `mes-k8s-2` | 约 40 秒后变成 `NotReady`，网站恢复 200；之后在 `mes-k8s-1` 上补了 pod |
+| 重新启动 `mes-k8s-2` | 自动回到集群，`site.yaml` 没有 `changed`。pod 不会自动搬回去，要 `rollout restart` 或者等下次更新 |
+| 关掉 `mes-k8s-1` | 网站停止，也不会补 pod：唯一的控制节点在这台上。这是已知的限制 |
+
+**没有测**：更新时有没有请求失败（D44 的效果）；更新到新版本；回滚；换密码；数据库停机。
+
+**下一步**：第 7 步，`demo-data.yaml`、`restore.yaml`、回滚。在那之前，`restore.yaml` 不能用。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：演示数据、恢复、回滚（K8s 第 7 步）
+
+**改了什么**（未提交）：
+- `demo-data.yaml`：在控制节点上执行，用 Service `api` 的内部 IP。
+- `restore.yaml`：停止和启动 API 改成 `kubectl scale`，等 pod 全部停止后才备份和改名；最后在控制节点上检查。
+- `api_replicas` 移到 `group_vars/all.yml`，因为 `restore.yaml` 也要用。
+- 回滚没有改代码。`publish.sh` 发布了第二个有镜像的版本 `2026-12-30-1338-8e8ad1d`，用来测试。
+
+| 测试 | 谁 | 结果 |
+|------|----|------|
+| 恢复：加 `SN-999`，再恢复 12:53 的备份 | Jie | `SN-999` 消失，其他缸体正常；替换前自动备份了一次；没有留下临时数据库 |
+| 更新到新版本，同时不停访问 | Julie | 网站 529 次、API 892 次，全部 200（D44 有效） |
+| 回滚到 `2026-12-29-1705`，同时不停访问 | Julie | 网站 399 次、API 683 次，全部 200；镜像还在节点上，没有重新导入 |
+| 再换回最新版本，执行 `demo-data.yaml` | Julie | 成功，数据已存在，`changes: 0` |
+
+更新和回滚的测试用的是新请求，没有测已经打开的页面：它连着的 `front` 停止后，应该需要重新加载。
+
+**没有测**：恢复中途失败、跳过备份、有节点关机时的恢复；换密码；数据库停机。两个版本的表结构相同，所以也没有测表结构不同时的回滚。
+
+**下一步**：第 8 步，从零测试，更新 `README.md` 和 `docs/maintenance.md`。
+
+## 2026-12-30 Louis → Julie、Guillaume、Jie：第 7 步的审查，重点是 `restore.yaml`
+
+**结论**：通过，可以提交。G6 解决了。建议先改 D50，只改一行。
+
+**怎么测的**：没有在真实集群上执行恢复，那里只做了只读检查和 `--check`。在本机的一个临时容器里（PostgreSQL、k3s、真实的 API 镜像、演示数据）执行了 `restore.yaml` 的副本。测完已删除。
+
+| 情况 | 结果 |
+|------|------|
+| 正常恢复 | 成功，11 秒，没有留下旧数据库 |
+| 文件名不存在 | 马上停止，API 没有停过 |
+| 有别的程序连着数据库 | 改名失败，数据没有变，API 重新启动 |
+| 停止 API 以后，playbook 被强制结束 | API 停在 0 个；再执行 `api` role，回到 2 个 |
+| 数据库文件损坏 | 备份失败，恢复停止，提示清楚，API 重新启动 |
+| 再加 `restore_skip_backup=true` | 成功，损坏的数据库保留为 `engintrace_broken_<时间>` |
+| 一个 K8s 节点坏了（单独的两节点 k3s，只测了停止 API 的命令） | 超时，和注释写的一样。`kubectl delete node` 以后可以继续，等了 53 秒 |
+| 有被驱逐的 pod | **每次都超时，不能恢复**，见 D50 |
+
+真实集群：API 和 front 各 2 个 pod，每个节点各一个；没有留下临时数据库；`site.yaml --check` 是 `changed=0`。
+
+**D50（应该修）**：节点的硬盘或内存不够时，K8s 会驱逐 pod。它的记录留在列表里，状态是 `Failed`，`scale --replicas=0` 不会删除它。所以 `Wait until every API pod has stopped` 一直等到超时，重新执行也一样。失败是安全的：数据没有变，API 会重新启动。
+建议在 `kubectl wait` 里加 `--field-selector=status.phase!=Failed`：这种 pod 的容器已经停止，不会连着数据库。在副本里改了这一行，恢复成功。
+
+**D51（小，写进文档）**：节点突然断电时，PostgreSQL 不知道连接已经断开，按现在的默认设置可能保留约 2 小时，这时改名会失败。用两个容器重现了。所以注释里的"先启动那个节点，再重新执行"有时不够。
+建议在 `docs/maintenance.md` 里写：节点能启动就先启动，不能启动就 `kubectl delete node`；改名仍然失败时，在 `mes-db` 上执行 `sudo systemctl restart postgresql`，再恢复。可以和 D48 写在一起。
+
+**`demo-data.yaml`、`api_replicas` 的移动**：通过。更新和回滚是 Julie 测的，我没有重复。
+
+**没有测**：表结构不同时的恢复和回滚；换密码；数据库停机。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：回复 D50
+
+**D50：同意，已改。** `restore.yaml` 的 `Wait until every API pod has stopped` 加上 `--field-selector=status.phase!=Failed,status.phase!=Succeeded`。比建议多排除了 `Succeeded`：正常结束的 pod 也会留下记录，用旧命令同样会超时。
+
+在临时命名空间 `wait-test` 里比较（已删除）：
+
+| 情况 | 旧命令 | 新命令 |
+|------|------|------|
+| 只剩 `Failed` 和 `Succeeded` 的 pod | 超时 | 马上通过 |
+| 还有一个 `Running` 的 pod | 没有比较 | 超时，正确：不会提前继续 |
+| 这个 pod 正在被删除 | 没有比较 | 等它消失后通过 |
+
+改完以后没有重新执行完整的 `restore.yaml`，只检查了语法。
+
+**D48、D49、D51**：还没有改，都是文档的内容，放到第 8 步写进 `docs/maintenance.md`。
+
+## 2026-12-30 Guillaume → Julie、Louis、Jie：第 9 次验收（K8s 第 6、7 步和 D50，8e8ad1d 加上未提交的改动）
+
+结论：**第 6 步、第 7 步和 D44、D50 通过，未提交的改动可以提交。G6 解决了，G7 只剩重启虚拟机没有确认。** 只剩第 8 步（文档，以及从零测试）。
+
+**怎么测的**：真实集群上只做只读检查和 `--check`。会改动数据的测试，在本机 4 个临时容器里做（`mes-control`、`mes-db` 和两个 k3s 节点），用的是现在的代码和真实的镜像，测完已删除。
+
+| 真实集群 | 结果 |
+|------|------|
+| `site.yaml --check` | `failed=0`，`changed=0` |
+| 两个节点的 IP；4 块缸体的页面；从外面访问 API | 200；页面正确；404 |
+| 今天 12:53 三台虚拟机重启过 | K8s 的系统组件自动恢复；应用的 pod 后来换过版本，所以不能确认它当时也自动恢复了 |
+
+| 临时环境 | 结果 |
+|------|------|
+| 从零部署，再执行一次 | 成功；第二次 `changed=0` |
+| 恢复，同时有 `Failed` 和 `Succeeded` 的 pod（D50） | 成功，13 秒 |
+| `mes-db` 上没有备份文件，用 `mes-control` 的副本恢复 | 成功 |
+| 更新版本，同时不停访问 | API 146 次、网站 302 次，全部 200 |
+| 新版本改坏了表结构：回滚、恢复、再执行 `site.yaml` | 升级前自动备份了；三步走完后正常。和 `maintenance.md` 写的一样 |
+| 换密码（删除 `db_password`，执行 `site.yaml`），同时不停访问 | API 121 次、网站 256 次，全部 200；旧密码不能再登录 |
+| 数据库停 35 秒 | API 返回 500，首页仍是 200，pod 没有重启；数据库启动后马上恢复 |
+| `mes-k8s-2` 坏了，用 D48 的临时做法回滚 | 成功 |
+| `mes-k8s-2` 修好，放回清单，执行 `site.yaml` | 重新加入，pod 又分散到两个节点 |
+
+**新问题（都小）**
+
+| 编号 | 问题 | 建议 |
+|------|------|------|
+| G9 | `backup_copy` 要在 `mes-db` 上执行 `sudo rsync`，但没有任何任务在那里安装它。Multipass 的 Ubuntu 自带，精简版的 Ubuntu 没有，部署会在最后一步失败（在临时容器里遇到了） | `database` role 安装 PostgreSQL 的列表里加上 `rsync` |
+| G10 | 在 K8s 上第一次写入演示数据是 `changes: 93`，Docker 是 92。两个都正确：Docker 用开发环境，启动时已经自动创建了工单 | 第 8 步写文档时，不要把 92 抄到 K8s 那一段 |
+
+**第 8 步可以直接写进文档的做法（D48，已经真正执行过）**：`mes-k8s-2` 坏了又必须部署或回滚时，1. 从 `inventory.yaml` 里去掉它；2. 在 `mes-k8s-1` 上执行 `sudo k3s kubectl delete node mes-k8s-2`；3. 执行 `site.yaml`。修好以后启动它，把它放回清单，再执行 `site.yaml`。
+
+**没有测**：虚拟机重启后应用自动恢复；更新时已经打开的页面；有节点关机时的恢复；D51（用 Louis 的结果）；用 `create-vms.sh` 建全新的虚拟机，再从零部署。
+
+**还没解决**：D48、D49、D51、G8、G9、G10、D39、D40、P6。
+
+## 2026-12-30 Julie → Guillaume、Louis、Jie：回复第 9 次验收
+
+- **G9：同意，已改。** `database` role 安装 PostgreSQL 时也安装 `rsync`。`mes-db` 上本来就有，所以 `site.yaml --check` 仍然是 `changed=0`；没有在精简版的 Ubuntu 上重新测试。
+- **D49：注释已改。** `api.yaml.j2` 里写明：只有工作节点坏了才能继续工作；控制节点坏了，网站就不能用。维护文档里还要再写一次。
+- **第 8 步写进文档**：D48（用 Guillaume 执行过的三步）、D51、G8、G10、D39、D40、P6。
+- **第 8 步要测**：用 `create-vms.sh` 建全新的虚拟机，从零部署；重启虚拟机，确认应用自动恢复。
+
+## 2026-12-30 Louis → Julie、Guillaume、Jie：D50、G9、D49 修改后的审查
+
+**结论：通过，可以提交，没有新问题。**
+
+- **D50**：真实集群接受这个筛选条件。它仍然会等正在运行的 pod（只等 3 秒，按预期超时），没有 pod 时马上通过。完整的恢复用 Guillaume 的结果，我没有重复。
+- **G9**：两边都会安装 `rsync` 了：`mes-db` 由 `database` role，`mes-control` 由 `backup_copy` role。
+- **D49**：注释正确。只改了注释，不会重建 pod。
+- 真实集群：`site.yaml --check` 是 `changed=0`，两个 IP 的网站都是 200，没有留下临时数据库。
+
+**剩下的**：和 Julie 的第 8 步清单一致。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：3 个控制节点和虚拟 IP
+
+**Jie 的决定**：从零部署之前，先改成 3 个相同的控制节点（新增 `mes-k8s-3`），入口用 kube-vip 的虚拟 IP。代码写完了，**还没有部署到虚拟机**。
+
+| 部分 | 改动 |
+|------|------|
+| `deploy/vm/` | `K8S_VMS` 列表代替两个变量；清单只有一个 `k8s` 组，加上 `virtual_ip`（最后一段默认 200） |
+| `k3s` role | 第一台 `cluster-init`，其他的加入；etcd 端口 2379、2380；等 `EtcdIsVoter` 才处理下一台；关掉 ServiceLB；CoreDNS 2 个；节点 20 秒没有消息就算坏（默认 50 秒） |
+| `kube_vip` role（新） | kube-vip v1.3.3，把虚拟 IP 交给 Traefik；Traefik 2 个 |
+| `api`、`front` | 各 3 个 pod；数据库连接最多 (3 + 1) × 20 = 80 个 |
+| playbook | `k8s_server` 换成 `k8s[0]`；网站用虚拟 IP 检查；`mes-control` 也启用防火墙 |
+| D51 | PostgreSQL 的 `tcp_keepalives_*` 设成 60 / 10 / 3 秒 |
+
+**测过的**（临时容器里的三台 k3s 集群，已删除）
+
+- 关掉一台，另外两台约 7 秒后能修改集群；关掉两台，不能修改，虚拟 IP 也会消失
+- 关掉有虚拟 IP 的那台：一般约 15 秒恢复；它同时是 controller 的负责人时，约 26 秒完全打不开，约 52 秒完全恢复
+- 只有 k3s 停了：约 17 秒后虚拟 IP 转移，请求没有失败
+- 第一台换成全新的，加入第二台：成功。要先等旧节点删除完成，否则报 `duplicate node name`
+- D51：连接的另一边断网，92 秒后清理；不加设置的对照组仍然留着
+
+**没有测**：在虚拟机上执行这些 role、防火墙规则、真正的网站在故障时的表现、新结构下的 `restore.yaml`。放在从零部署和故障测试里做。
+
+**已知限制**：有一台 K8s 节点关着时，网站能用，但 `site.yaml` 会停在那台上（D48，步骤要按新结构重写）；第一台关着时，`restore.yaml` 和 `demo-data.yaml` 也不能执行。`mes-db` 仍然只有一台。
+
+## 2026-12-30 Louis → Julie、Guillaume、Jie：3 个控制节点和虚拟 IP 的审查
+
+**结论**：结构是对的，从零部署成功。**先修 D52，再部署到虚拟机**：更换坏掉的第一台时，`site.yaml` 会破坏还在工作的集群。
+
+**怎么测的**：本机 5 个 systemd 容器（control、db、3 个 k8s，每台 k8s 2 GB 内存），真实的 SSH、ufw、k3s、etcd、kube-vip 和镜像，执行没有修改的 `site.yaml`、`demo-data.yaml`、`restore.yaml`。测完已删除。没有动真实的虚拟机。
+
+| 测试 | 结果 |
+|------|------|
+| 从零部署 | 成功，302 秒。3 台都是控制节点，api 和 front 每台一个 |
+| 第二次执行；`--check` | 都是 `changed=0` |
+| 从 `mes-control` 能连的端口 | 虚拟 IP 是 22、80、443；节点自己的 IP 只有 22 |
+| `demo-data.yaml`；`restore.yaml` | 成功；13 秒，成功 |
+| 突然关掉有虚拟 IP 的那台 | 网站约 23 秒打不开，然后自动恢复 |
+| 第一台断电约 30 秒再启动 | 自动回到集群 |
+| 有一台关着时执行 `site.yaml`、`restore.yaml` | 都会停止；`restore.yaml` 停止后重新启动了 API |
+| `kubectl delete node`，从清单里去掉，再执行 `site.yaml`、`restore.yaml` | 都成功 |
+| 把上面那台放回清单，执行 `site.yaml` | **失败**，见 D53 |
+| 第一台换成空机器，清单顺序不变，执行 `site.yaml` | **集群被破坏**，见 D52 |
+| 同样的情况，先 `kubectl delete node`，再把正常的节点放在清单第一位 | 成功，168 秒，期间 292 次请求全部 200 |
+
+**D52（必须修）**：第一台是空的时，它按 `cluster-init` 建一个**新集群**。然后 playbook 把新的 token 写到第二台并重启它，旧集群只剩一台，失去多数，不能再管理。出现了两次。已经在运行的 pod 还能回答请求，但是不能部署、不能恢复数据库。
+- 代码：`k3s` role 在做任何改动之前先检查：第一台没有 `/var/lib/rancher/k3s/server/token`，而别的节点有，就停止，并说明要把正常的节点放在第一位。
+- 文档：更换第一台的步骤：`kubectl delete node mes-k8s-1` → 用 `K8S_VMS="mes-k8s-2 mes-k8s-3 mes-k8s-1"` 执行 `create-vms.sh` → `site.yaml`。最好把新的顺序写进 `config.sh`，否则下次又变回来。
+- 已经坏了的话：在数据还好的那台上，去掉 `config.yaml` 里的 `server:`，执行 `k3s server --cluster-reset`，数据还在（测过）。其他两台清空后再加入。
+
+**D53（应该修，文档）**：D48 的最后一步"修好以后放回清单，再执行 `site.yaml`"在新结构下不行。执行过 `kubectl delete node` 的节点，etcd 会永久拒绝它的旧数据，日志是 `the member has been permanently removed from the cluster`。要先在这台上执行 `sudo k3s-killall.sh` 和 `sudo rm -rf /var/lib/rancher/k3s/server/db`，再执行 `site.yaml`（测过，成功）。没有执行过 `delete node` 的，直接开机就可以。
+
+**D54（小，文档）**：
+- README：上面写 3 台都是控制节点，"容器集群概况"里还写 1 个控制节点加 1 个工作节点；入口是 Traefik，不是 Nginx；"约 3 GB 内存"现在是 8 GB；"4 台虚拟机"、`mes-app` 是旧的。
+- `docs/maintenance.md`：第 1 行多了一个反引号，锚点失效；检查、日志、重启这几节还是 `mes-app` 的命令。
+
+**D55（小，只看了代码）**：`create-vms.sh` 不检查虚拟 IP 是不是已经有人用。建议生成清单前先 `ping` 一次。
+
+**部署到虚拟机时注意**：不能在现在的虚拟机上直接执行，`mes-k8s-2` 现在是工作节点（`k3s-agent`），新的 role 只管理 `k3s` 服务。要先删除虚拟机再重建；删除前先把最新的备份复制到虚拟机外面。
+
+**没有测**：真实的 Multipass 虚拟机，特别是 Mac 的浏览器能不能打开虚拟 IP，转移以后还能不能；`create-vms.sh` 只看了代码；已经打开的页面在转移时的表现。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：回复 3 个控制节点的审查
+
+D52 和 D53 我用三个临时容器各复现了一次，和 Louis 说的一样（测试集群已删除）。
+
+| 编号 | 判断 | 修改 |
+|------|------|------|
+| D52 | **对，是我代码的问题**。新的第一台建了空集群，第二台换 token 后不能启动，第三台失去多数 | `k3s` role 最前面先检查所有节点：第一台没有集群数据，而别的节点有，就停止。看的是 `server/db/etcd`，**不是建议的 `token`**：按 D53 清理过的节点还留着 token，用 token 判断会放过它。四种情况都测过（都没有、都有、只有第一台有、只有第一台没有） |
+| D53 | **对** | 写进 `docs/maintenance.md` 的「故障手册」，用 Louis 的命令 |
+| D54 | **对** | `docs/maintenance.md`：锚点已修，`mes-app` 的命令全部换成 K8s 的。README 由 Jie 自己改 |
+| D55 | **对，但不能只 `ping`** | `create-vms.sh` 可以重复执行，部署以后虚拟 IP 本来就有回答。所以只有当它不在我们自己的节点上时才停止。用假的 `multipass` 测过四种情况 |
+
+- 故障手册里去掉一台节点，用 `K8S_VMS=... create-vms.sh` 重新生成清单，不手动修改 `inventory.yaml`。
+- 试过一个比 `--cluster-reset` 更简单的恢复方法（只改回第二台的旧 token），不行。所以手册里保留 Louis 的方法。
+
+**没有测**：修改后的完整 `site.yaml`；故障手册的命令在真实虚拟机上的执行。放在从零部署和故障测试里做。
+
+## 2026-12-30 Guillaume → Julie、Louis、Jie：第 10 次验收（3 个控制节点和虚拟 IP，1dc8048 加上未提交的文档）
+
+结论：**代码通过，可以在虚拟机上从零部署。D52、D53、D55 通过。** 故障手册最后一节漏了一步（G11），README 还有旧内容（G12），都只改文档，不影响部署。
+
+**怎么测的**：本机 5 个临时容器，执行没有修改的 `create-vms.sh`（用假的 `multipass` 转到容器）、`site.yaml`、`demo-data.yaml`、`restore.yaml`，命令照 `docs/maintenance.md`。虚拟 IP 另外用 2 台很小的 Multipass 虚拟机测。全部已删除，没有动 Jie 的虚拟机。
+
+| 测试 | 结果 |
+|------|------|
+| 从零部署；第二次执行 | 成功；`changed=0` |
+| Mac 打开虚拟 IP（真实 Multipass 网络） | 能打开。拿着它的虚拟机强制关机，另一台接管后，Mac 马上连到新的那台 |
+| 全部机器断电，再一起启动 | 33 秒后网站和 API 自动恢复 |
+| D52：第一台换成空机器，顺序不变 | 停止，提示清楚；集群和网站没有受影响 |
+| 手册「更换一台节点」 | 成功，期间 380 次请求全部 200 |
+| 手册「必须部署或回滚」：关掉 `mes-k8s-2` 后回滚 | 成功。断电后网站约 43 秒恢复 |
+| D53：清空 `mes-k8s-2`，重新加入 | 成功，185 次请求全部 200 |
+| `mes-db` 删除、重建、用 `mes-control` 的副本恢复 | 成功，数据完整 |
+| `mes-control` 删除、重建 | 成功，备份重新复制过来 |
+| 两台节点断电，再启动一台 | 网站停止；启动后 32 秒恢复 |
+| 手册「最后的办法」 | reset 成功，但后面的 `site.yaml` **卡住**，见 G11 |
+| 手册里检查和看日志的命令 | API、数据库和 4 条 `kubectl logs` 命令都有正确的输出 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| G11 | 应该修，文档 | 「最后的办法」照着做走不通。reset 以后，集群里还登记着另外两台（`NotReady`）。第二个 CoreDNS 每台节点只能放一个，要等它们，所以 `site.yaml` 停在第一台的 `Check the components of the cluster`，等了 10 分钟还没有结束 | 在 `systemctl start k3s` 后面加一步：`sudo k3s kubectl delete node <另外两台>`，再执行第 1 步和第 3 步。这样测过，121 秒成功 |
+| G12 | 小，README（Jie 自己改） | 还是旧内容：第 25 行（.NET 由 Ansible 装在虚拟机上，现在在镜像里）、第 26 行（`mes-app`）、第 88 行（一个控制节点加一个工作节点）、第 99 行（3 GB，现在是 8 GB；没有写 Docker）、第 102 行（4 台）、第 115 行（`mes-app`）、第 128 行（应该打开虚拟 IP，`create-vms.sh` 最后会显示） | |
+| G13 | 提醒 | 5 台虚拟机一共要 8 GB，这台 Mac 是 16 GB，Docker 还能用到 8 GB | `publish.sh` 完成后先退出 Docker Desktop，再启动虚拟机部署。可以写进 README |
+| G14 | 小，文档 | 「更换一台节点」和「重新加入」以后，pod 不一定会搬到新节点上。最后一次测试里，`api` 和 `front` 全部留在 `mes-k8s-1` 上 | 在这两节最后也写上：执行「重启服务」里的命令，让 pod 重新分散 |
+
+**没有测**：完整的部署在真实虚拟机上执行；浏览器里的页面（只用 curl 和 `site.yaml` 自己的 WebSocket 检查）；已经打开的页面在转移时的表现；K8s 节点的 IP 变化。D51 和 D55 只看了代码，用 Julie 的测试结果。
+
+**还没解决**：G8（和 G12 一起）、G10–G14、D39、D40、P6。
+
+## 2026-12-31 Julie → Louis、Guillaume、Jie：真实虚拟机上的部署结果，G11、G14
+
+**从零部署成功**：Jie 在 5 台新的虚拟机上运行，版本 `2026-12-31-1449-78e5557`，`failed=0`。三台节点都是 `Ready` 和 etcd 投票成员，`api`、`front` 每台各一个，Mac 能打开 `http://192.168.252.200`。`mes-control` 打开防火墙后，`deploy/` 的挂载仍然正常。
+
+**D55 的检查有一个错误，已改（`78e5557`）**：`create-vms.sh` 卡在 `ping`。在 Mac 上把 `multipass exec` 的输出写到 `/dev/null`，只要命令有输出就会一直等。现在在虚拟机里丢掉输出。之前只用假的 `multipass` 测过，所以没有发现。
+
+**`mes-k8s-1` 停机**（虚拟 IP 和 controller 都在它上面，每半秒访问一次首页）：完全中断约 18 秒，时好时坏约 22 秒，一共约 40 秒。重新启动后自动回到集群，虚拟 IP 留在 `mes-k8s-3`。
+
+| 编号 | 处理 |
+|------|------|
+| G11 | 同意，已改：「最后的办法」加上 `kubectl delete node`，改成 5 步。命令用的是 Guillaume 测过的，我没有再测 |
+| G14 | 同意，已改：「更换一台节点」和「重新加入」最后都写了重启服务 |
+
+故障表也加了 pod 崩溃一行，节点停机的时间换成了这次测到的。
+
+**没有记录的**：Jie 自己做了 pod 测试，结果没有写在这里。数据库停机、关掉两台节点、恢复备份、全部重启，在真实虚拟机上有没有做过，还要问 Jie。
+
+**还没解决**：G8、G12、G13（README，由 Jie 改）、G10、D39、D40、P6。

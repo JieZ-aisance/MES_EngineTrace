@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ASP.NET Core 规定的密钥格式。日期固定：不会自动更换，要换就删除 deploy/artifacts/front_key 再部署 -->
+<key id="{{ front_master_key | to_uuid }}" version="1">
+  <creationDate>2026-01-01T00:00:00Z</creationDate>
+  <activationDate>2026-01-01T00:00:00Z</activationDate>
+  <expirationDate>2126-01-01T00:00:00Z</expirationDate>
+  <descriptor deserializerType="Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption.ConfigurationModel.AuthenticatedEncryptorDescriptorDeserializer, Microsoft.AspNetCore.DataProtection">
+    <descriptor>
+      <encryption algorithm="AES_256_CBC" />
+      <validation algorithm="HMACSHA256" />
+      <masterKey p4:requiresEncryption="true" xmlns:p4="http://schemas.asp.net/2015/03/dataProtection">
+        <value>{{ front_master_key | b64encode }}</value>
+      </masterKey>
+    </descriptor>
+  </descriptor>
+</key>

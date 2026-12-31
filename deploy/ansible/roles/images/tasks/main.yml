@@ -1,0 +1,40 @@
+---
+# 把要部署的版本的镜像导入 k3s。只导入，不运行：运行由 api 和 front 这两个 role 负责
+# 每个节点都要执行，因为 pod 可能放在任何一个节点上
+# 以后有了镜像仓库，节点会自己下载镜像，这个 role 就不需要了
+- name: List the images on the node
+  ansible.builtin.command:
+    cmd: k3s ctr images ls -q
+  register: images_before
+  changed_when: false
+  check_mode: false   # 只读命令，--check 时也执行
+
+- name: Import the images of the release
+  when: images_names | difference(images_before.stdout_lines) | length > 0   # 缺少任何一个镜像
+  block:
+    - name: Copy the images to the node
+      ansible.builtin.copy:
+        src: "{{ release_directory }}/images.tar"
+        dest: /var/tmp/enginetrace-images.tar
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Import the images into k3s
+      ansible.builtin.command:
+        cmd: k3s ctr images import /var/tmp/enginetrace-images.tar
+      changed_when: true
+
+    # 手动改过版本文件夹的名字时，文件夹和镜像的标签不一致，在这里就会发现
+    - name: Check that the images are on the node
+      ansible.builtin.command:
+        cmd: k3s ctr images ls -q
+      register: images_after
+      changed_when: false
+      failed_when: images_names | difference(images_after.stdout_lines) | length > 0
+  always:
+    # 导入以后 k3s 有自己的一份，不需要这个文件了。导入失败时也要删除
+    - name: Remove the copied file
+      ansible.builtin.file:
+        path: /var/tmp/enginetrace-images.tar
+        state: absent

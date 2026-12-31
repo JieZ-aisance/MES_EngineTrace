@@ -1,0 +1,23 @@
+# 由 Ansible 生成，不要在服务器上修改。要改就改项目里的 roles/k3s/templates/config.yaml.j2，再部署
+# 每一行相当于一个启动参数，例如 node-name 就是 k3s server --node-name=...
+node-name: {{ inventory_hostname }}
+node-ip: {{ ansible_host }}
+# 管理员的登录文件 /etc/rancher/k3s/k3s.yaml，只有 root 能读，所以 kubectl 前面要加 sudo
+write-kubeconfig-mode: "0600"
+# Secret（例如数据库密码）在磁盘上加密保存。默认不加密。每台必须相同，否则不能加入集群
+secrets-encryption: true
+# 关掉 k3s 自带的 ServiceLB：它用每台节点自己的 IP 接收请求。我们用 kube-vip 的虚拟 IP 代替它
+disable:
+  - servicelb
+# 节点 20 秒没有消息，就认为它坏了，不再把请求发给它上面的 pod。默认是 50 秒
+# 不能更短：节点每 10 秒才报告一次，偶尔少一次不应该算坏
+kube-controller-manager-arg:
+  - node-monitor-grace-period=20s
+{% if k3s_is_first %}
+# 建立一个新集群，用 etcd 保存状态。集群已经存在时，这一行不起作用
+cluster-init: true
+{% else %}
+# 加入哪个集群，和加入时用的密码
+server: https://{{ hostvars[k3s_first_node].ansible_host }}:6443
+token: {{ k3s_token.content | b64decode | trim }}
+{% endif %}

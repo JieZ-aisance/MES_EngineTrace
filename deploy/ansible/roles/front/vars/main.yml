@@ -1,0 +1,7 @@
+---
+# 内部使用，不需要覆盖
+# front 用这个密钥保护发给浏览器的数据。第一次执行时生成，保存在 mes-control 的这个文件里，不进 git
+# 不让 front 自己生成：pod 重建后文件会消失，而且几个 front 的 pod 要用同一个密钥
+front_master_key: >-
+  {{ lookup('ansible.builtin.password', playbook_dir ~ '/../artifacts/front_key',
+            length=64, chars=['ascii_letters', 'digits']) }}

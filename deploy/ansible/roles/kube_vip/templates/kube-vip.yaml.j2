@@ -1,0 +1,102 @@
+# 由 Ansible 生成，不要在服务器上修改。要改就改项目里的 roles/kube_vip/templates/kube-vip.yaml.j2，再部署
+# 内容来自官方命令 kube-vip manifest daemonset 和 https://kube-vip.io/manifests/rbac.yaml
+
+# ---------- 权限 ----------
+# ServiceAccount：pod 的身份。kube-vip 要读取和修改 K8s 里的对象，所以需要自己的身份
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kube-vip
+  namespace: kube-system
+---
+# ClusterRole：允许做什么
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: system:kube-vip-role
+rules:
+  - apiGroups: [""]
+    resources: [services/status]
+    verbs: [update]
+  - apiGroups: [""]
+    resources: [services, endpoints]
+    verbs: [list, get, watch, update]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [list, get, watch, update, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list, get, watch, update]
+  # Lease：一张有期限的"我是负责人"登记，几台靠它决定虚拟 IP 在谁那里
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [list, get, watch, update, create]
+---
+# ClusterRoleBinding：把上面的权限交给上面的身份
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: system:kube-vip-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:kube-vip-role
+subjects:
+  - kind: ServiceAccount
+    name: kube-vip
+    namespace: kube-system
+---
+# ---------- 程序 ----------
+# DaemonSet：每台节点上正好运行一个 pod。新加入的节点会自动得到一个
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kube-vip
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      app: kube-vip
+  template:
+    metadata:
+      labels:
+        app: kube-vip
+    spec:
+      serviceAccountName: kube-vip
+      hostNetwork: true   # 直接使用节点的网卡，这样才能把虚拟 IP 加上去
+      containers:
+        - name: kube-vip
+          image: ghcr.io/kube-vip/kube-vip:{{ kube_vip_version }}
+          args: [manager]
+          env:
+            # 给 LoadBalancer 类型的 Service 提供虚拟 IP。我们只有一个：Traefik
+            - name: svc_enable
+              value: "true"
+            # 虚拟 IP 换了节点以后，用 ARP 通知整个网络
+            - name: vip_arp
+              value: "true"
+            # 同一时间只有一台使用虚拟 IP。负责人每 2 秒续期一次，15 秒没有续期，另一台就接管
+            - name: vip_leaderelection
+              value: "true"
+            - name: vip_leaseduration
+              value: "15"
+            - name: vip_renewdeadline
+              value: "10"
+            - name: vip_retryperiod
+              value: "2"
+            - name: vip_nodename
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # 只使用本机的 K8s 管理接口：别的节点坏了不影响，本机的 k3s 坏了就让出虚拟 IP
+            - name: KUBERNETES_SERVICE_HOST
+              value: 127.0.0.1
+            - name: KUBERNETES_SERVICE_PORT
+              value: "6443"
+          securityContext:
+            capabilities:
+              drop: [ALL]
+              add: [NET_ADMIN, NET_RAW]   # 修改网卡的 IP，发送 ARP 通知

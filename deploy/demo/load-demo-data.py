@@ -3,7 +3,9 @@
 
 通过 API 写入，不直接写数据库：不能跳工序、超差自动挂起等规则由软件自己检查。
 可以重复运行：先查缸体做到哪一步，做过的跳过，中断后接着做。
-API 只监听 mes-app 本机，所以在 mes-app 上运行，由 deploy/ansible/demo-data.yaml 启动。
+用法：load-demo-data.py <API 的地址>
+- K8s：由 deploy/ansible/demo-data.yaml 在控制节点上启动，因为集群外面连不到 API
+- Docker 快速启动：由 deploy/docker/compose.yaml 的 demo 服务启动
 """
 import json
 import sys

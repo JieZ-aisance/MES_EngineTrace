@@ -1,0 +1,6 @@
+---
+# 内部使用，不需要覆盖
+# 镜像的完整名字。publish.sh 里写的是 enginetrace-api，没有写仓库地址时，会自动加上 docker.io/library/
+images_names:
+  - "docker.io/library/enginetrace-api:{{ release }}"
+  - "docker.io/library/enginetrace-front:{{ release }}"
