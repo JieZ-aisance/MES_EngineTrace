@@ -85,7 +85,8 @@ for vm in $K8S_VMS; do
 done
 
 # 虚拟 IP 不是 Multipass 分配的，可能已经有别的机器在用。在我们自己的节点上是正常的：已经部署过
-if ! $virtual_ip_is_ours && in_vm "$CONTROL_VM" ping -c 1 -W 1 "$virtual_ip" > /dev/null; then
+# 在虚拟机里丢掉 ping 的输出：在 Mac 上把 multipass exec 的输出写到 /dev/null，它会一直卡住
+if ! $virtual_ip_is_ours && in_vm "$CONTROL_VM" bash -c 'ping -c 1 -W 1 "$1" > /dev/null' _ "$virtual_ip"; then
   echo "$virtual_ip 已经有别的机器在用。换一个再运行，例如：VIRTUAL_IP_END=210 deploy/vm/create-vms.sh" >&2
   exit 1
 fi

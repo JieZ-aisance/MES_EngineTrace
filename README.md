@@ -6,7 +6,7 @@
 - [MES_EngineTrace](#project-gitlet)
    * [Introduction](#introduction)
    * [Démarche de développement](#developpement)
-   * [Démarche de déploiement avec Machine Virtuelle](#deploiement_vm)
+   * [Déploiement simulé en usine : VM et conteneurs](#deploiement_vm_k8s)
    * [Démarche de déploiement rapide avec Docker](#deploiement_docker)
    * [Les références et les utiles](#utiles)
 
@@ -67,17 +67,27 @@ MES_EngineTrace 模拟汽车动力总成工厂中，发动机缸体机加工线�
 
 
 
-<a id="deploiement_vm"></a>
-## Démarche de déploiement avec Machine Virtuelle (模拟工厂情况)
+<a id="deploiement_vm_k8s"></a>
+## Déploiement simulé en usine : VM et conteneurs
 
 
 ### 虚拟机集群概况
-- 操作系统Linux Ubuntu 24.04 
-- 共四台虚拟机：
-   - mes-control： 安装ansible管部署，备份存储。
-   - mes-k8s-1：k8s控制节点，firmwall，前端，后端api装在容器里。装k8s。nginx由k8s的ingress提供
-   - mes-k8s-2：k8s工作节点，防火墙，前端，api副本。
+- 操作系统Linux Ubuntu 24.04
+- 因为我的个人电脑是macbook ARM芯片，不支持proxmox，因此使用multipass快速创建管理虚拟机。
+- 共5台虚拟机：
+   - mes-control：防火墙，安装ansible管部署，备份存储数据库备份文件的副本。
+   - mes-k8s-1：k8s控制节点，防火墙，前端，后端api装在容器里。装k8s的轻量发行版k3s。nginx由k3s的ingress提供。
+   - mes-k8s-2：k8s控制节点，防火墙，前端，后端api装在容器里。装k8s的轻量发行版k3s。nginx由k3s的ingress提供。
+   - mes-k8s-3: k8s控制节点，防火墙，前端，后端api装在容器里。装k8s的轻量发行版k3s。nginx由k3s的ingress提供。
    - mes-db： 防火墙，数据库直接装在虚拟机上，每日自动备份。
+  
+### k8s管理下的容器集群概况
+> 这里写k8s集群的概况，不按照虚拟机划分
+> 使用虚拟ip（kube_vip)解决一台vm挂掉后外部请求敲哪个ip的问题
+- 使用k3s，它是k8s的轻量发行版
+- 部署一个控制节点 controle-plane在mes-k8s-1上，以及一个工作节点在mes-k8s-2上。
+- pod里的内容 api front 的镜像
+
 
 ### 启动步骤
 克隆仓库，并进入根目录：
@@ -240,3 +250,10 @@ MCP曾实时总结生成生产报告，包含产量，故障率，等
 1. 依赖框架发布： 部署到一台linux虚拟机
 2. 自包含发布
 
+
+## agent 记忆管理
+
+cd /Users/jie_zhao_2025/MES_EnginTrace/back
+claude --resume julie-dev
+
+另外两个窗口用 claude --resume louis-reviewer 和 claude --resume guillaume-acceptance。
