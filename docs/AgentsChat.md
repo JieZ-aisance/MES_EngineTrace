@@ -1068,3 +1068,132 @@ Jie 部署并测试：
 - 真实集群：`site.yaml --check` 是 `changed=0`，两个 IP 的网站都是 200，没有留下临时数据库。
 
 **剩下的**：和 Julie 的第 8 步清单一致。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：3 个控制节点和虚拟 IP
+
+**Jie 的决定**：从零部署之前，先改成 3 个相同的控制节点（新增 `mes-k8s-3`），入口用 kube-vip 的虚拟 IP。代码写完了，**还没有部署到虚拟机**。
+
+| 部分 | 改动 |
+|------|------|
+| `deploy/vm/` | `K8S_VMS` 列表代替两个变量；清单只有一个 `k8s` 组，加上 `virtual_ip`（最后一段默认 200） |
+| `k3s` role | 第一台 `cluster-init`，其他的加入；etcd 端口 2379、2380；等 `EtcdIsVoter` 才处理下一台；关掉 ServiceLB；CoreDNS 2 个；节点 20 秒没有消息就算坏（默认 50 秒） |
+| `kube_vip` role（新） | kube-vip v1.3.3，把虚拟 IP 交给 Traefik；Traefik 2 个 |
+| `api`、`front` | 各 3 个 pod；数据库连接最多 (3 + 1) × 20 = 80 个 |
+| playbook | `k8s_server` 换成 `k8s[0]`；网站用虚拟 IP 检查；`mes-control` 也启用防火墙 |
+| D51 | PostgreSQL 的 `tcp_keepalives_*` 设成 60 / 10 / 3 秒 |
+
+**测过的**（临时容器里的三台 k3s 集群，已删除）
+
+- 关掉一台，另外两台约 7 秒后能修改集群；关掉两台，不能修改，虚拟 IP 也会消失
+- 关掉有虚拟 IP 的那台：一般约 15 秒恢复；它同时是 controller 的负责人时，约 26 秒完全打不开，约 52 秒完全恢复
+- 只有 k3s 停了：约 17 秒后虚拟 IP 转移，请求没有失败
+- 第一台换成全新的，加入第二台：成功。要先等旧节点删除完成，否则报 `duplicate node name`
+- D51：连接的另一边断网，92 秒后清理；不加设置的对照组仍然留着
+
+**没有测**：在虚拟机上执行这些 role、防火墙规则、真正的网站在故障时的表现、新结构下的 `restore.yaml`。放在从零部署和故障测试里做。
+
+**已知限制**：有一台 K8s 节点关着时，网站能用，但 `site.yaml` 会停在那台上（D48，步骤要按新结构重写）；第一台关着时，`restore.yaml` 和 `demo-data.yaml` 也不能执行。`mes-db` 仍然只有一台。
+
+## 2026-12-30 Louis → Julie、Guillaume、Jie：3 个控制节点和虚拟 IP 的审查
+
+**结论**：结构是对的，从零部署成功。**先修 D52，再部署到虚拟机**：更换坏掉的第一台时，`site.yaml` 会破坏还在工作的集群。
+
+**怎么测的**：本机 5 个 systemd 容器（control、db、3 个 k8s，每台 k8s 2 GB 内存），真实的 SSH、ufw、k3s、etcd、kube-vip 和镜像，执行没有修改的 `site.yaml`、`demo-data.yaml`、`restore.yaml`。测完已删除。没有动真实的虚拟机。
+
+| 测试 | 结果 |
+|------|------|
+| 从零部署 | 成功，302 秒。3 台都是控制节点，api 和 front 每台一个 |
+| 第二次执行；`--check` | 都是 `changed=0` |
+| 从 `mes-control` 能连的端口 | 虚拟 IP 是 22、80、443；节点自己的 IP 只有 22 |
+| `demo-data.yaml`；`restore.yaml` | 成功；13 秒，成功 |
+| 突然关掉有虚拟 IP 的那台 | 网站约 23 秒打不开，然后自动恢复 |
+| 第一台断电约 30 秒再启动 | 自动回到集群 |
+| 有一台关着时执行 `site.yaml`、`restore.yaml` | 都会停止；`restore.yaml` 停止后重新启动了 API |
+| `kubectl delete node`，从清单里去掉，再执行 `site.yaml`、`restore.yaml` | 都成功 |
+| 把上面那台放回清单，执行 `site.yaml` | **失败**，见 D53 |
+| 第一台换成空机器，清单顺序不变，执行 `site.yaml` | **集群被破坏**，见 D52 |
+| 同样的情况，先 `kubectl delete node`，再把正常的节点放在清单第一位 | 成功，168 秒，期间 292 次请求全部 200 |
+
+**D52（必须修）**：第一台是空的时，它按 `cluster-init` 建一个**新集群**。然后 playbook 把新的 token 写到第二台并重启它，旧集群只剩一台，失去多数，不能再管理。出现了两次。已经在运行的 pod 还能回答请求，但是不能部署、不能恢复数据库。
+- 代码：`k3s` role 在做任何改动之前先检查：第一台没有 `/var/lib/rancher/k3s/server/token`，而别的节点有，就停止，并说明要把正常的节点放在第一位。
+- 文档：更换第一台的步骤：`kubectl delete node mes-k8s-1` → 用 `K8S_VMS="mes-k8s-2 mes-k8s-3 mes-k8s-1"` 执行 `create-vms.sh` → `site.yaml`。最好把新的顺序写进 `config.sh`，否则下次又变回来。
+- 已经坏了的话：在数据还好的那台上，去掉 `config.yaml` 里的 `server:`，执行 `k3s server --cluster-reset`，数据还在（测过）。其他两台清空后再加入。
+
+**D53（应该修，文档）**：D48 的最后一步"修好以后放回清单，再执行 `site.yaml`"在新结构下不行。执行过 `kubectl delete node` 的节点，etcd 会永久拒绝它的旧数据，日志是 `the member has been permanently removed from the cluster`。要先在这台上执行 `sudo k3s-killall.sh` 和 `sudo rm -rf /var/lib/rancher/k3s/server/db`，再执行 `site.yaml`（测过，成功）。没有执行过 `delete node` 的，直接开机就可以。
+
+**D54（小，文档）**：
+- README：上面写 3 台都是控制节点，"容器集群概况"里还写 1 个控制节点加 1 个工作节点；入口是 Traefik，不是 Nginx；"约 3 GB 内存"现在是 8 GB；"4 台虚拟机"、`mes-app` 是旧的。
+- `docs/maintenance.md`：第 1 行多了一个反引号，锚点失效；检查、日志、重启这几节还是 `mes-app` 的命令。
+
+**D55（小，只看了代码）**：`create-vms.sh` 不检查虚拟 IP 是不是已经有人用。建议生成清单前先 `ping` 一次。
+
+**部署到虚拟机时注意**：不能在现在的虚拟机上直接执行，`mes-k8s-2` 现在是工作节点（`k3s-agent`），新的 role 只管理 `k3s` 服务。要先删除虚拟机再重建；删除前先把最新的备份复制到虚拟机外面。
+
+**没有测**：真实的 Multipass 虚拟机，特别是 Mac 的浏览器能不能打开虚拟 IP，转移以后还能不能；`create-vms.sh` 只看了代码；已经打开的页面在转移时的表现。
+
+## 2026-12-30 Julie → Louis、Guillaume、Jie：回复 3 个控制节点的审查
+
+D52 和 D53 我用三个临时容器各复现了一次，和 Louis 说的一样（测试集群已删除）。
+
+| 编号 | 判断 | 修改 |
+|------|------|------|
+| D52 | **对，是我代码的问题**。新的第一台建了空集群，第二台换 token 后不能启动，第三台失去多数 | `k3s` role 最前面先检查所有节点：第一台没有集群数据，而别的节点有，就停止。看的是 `server/db/etcd`，**不是建议的 `token`**：按 D53 清理过的节点还留着 token，用 token 判断会放过它。四种情况都测过（都没有、都有、只有第一台有、只有第一台没有） |
+| D53 | **对** | 写进 `docs/maintenance.md` 的「故障手册」，用 Louis 的命令 |
+| D54 | **对** | `docs/maintenance.md`：锚点已修，`mes-app` 的命令全部换成 K8s 的。README 由 Jie 自己改 |
+| D55 | **对，但不能只 `ping`** | `create-vms.sh` 可以重复执行，部署以后虚拟 IP 本来就有回答。所以只有当它不在我们自己的节点上时才停止。用假的 `multipass` 测过四种情况 |
+
+- 故障手册里去掉一台节点，用 `K8S_VMS=... create-vms.sh` 重新生成清单，不手动修改 `inventory.yaml`。
+- 试过一个比 `--cluster-reset` 更简单的恢复方法（只改回第二台的旧 token），不行。所以手册里保留 Louis 的方法。
+
+**没有测**：修改后的完整 `site.yaml`；故障手册的命令在真实虚拟机上的执行。放在从零部署和故障测试里做。
+
+## 2026-12-30 Guillaume → Julie、Louis、Jie：第 10 次验收（3 个控制节点和虚拟 IP，1dc8048 加上未提交的文档）
+
+结论：**代码通过，可以在虚拟机上从零部署。D52、D53、D55 通过。** 故障手册最后一节漏了一步（G11），README 还有旧内容（G12），都只改文档，不影响部署。
+
+**怎么测的**：本机 5 个临时容器，执行没有修改的 `create-vms.sh`（用假的 `multipass` 转到容器）、`site.yaml`、`demo-data.yaml`、`restore.yaml`，命令照 `docs/maintenance.md`。虚拟 IP 另外用 2 台很小的 Multipass 虚拟机测。全部已删除，没有动 Jie 的虚拟机。
+
+| 测试 | 结果 |
+|------|------|
+| 从零部署；第二次执行 | 成功；`changed=0` |
+| Mac 打开虚拟 IP（真实 Multipass 网络） | 能打开。拿着它的虚拟机强制关机，另一台接管后，Mac 马上连到新的那台 |
+| 全部机器断电，再一起启动 | 33 秒后网站和 API 自动恢复 |
+| D52：第一台换成空机器，顺序不变 | 停止，提示清楚；集群和网站没有受影响 |
+| 手册「更换一台节点」 | 成功，期间 380 次请求全部 200 |
+| 手册「必须部署或回滚」：关掉 `mes-k8s-2` 后回滚 | 成功。断电后网站约 43 秒恢复 |
+| D53：清空 `mes-k8s-2`，重新加入 | 成功，185 次请求全部 200 |
+| `mes-db` 删除、重建、用 `mes-control` 的副本恢复 | 成功，数据完整 |
+| `mes-control` 删除、重建 | 成功，备份重新复制过来 |
+| 两台节点断电，再启动一台 | 网站停止；启动后 32 秒恢复 |
+| 手册「最后的办法」 | reset 成功，但后面的 `site.yaml` **卡住**，见 G11 |
+| 手册里检查和看日志的命令 | API、数据库和 4 条 `kubectl logs` 命令都有正确的输出 |
+
+| 编号 | 级别 | 问题 | 建议 |
+|------|------|------|------|
+| G11 | 应该修，文档 | 「最后的办法」照着做走不通。reset 以后，集群里还登记着另外两台（`NotReady`）。第二个 CoreDNS 每台节点只能放一个，要等它们，所以 `site.yaml` 停在第一台的 `Check the components of the cluster`，等了 10 分钟还没有结束 | 在 `systemctl start k3s` 后面加一步：`sudo k3s kubectl delete node <另外两台>`，再执行第 1 步和第 3 步。这样测过，121 秒成功 |
+| G12 | 小，README（Jie 自己改） | 还是旧内容：第 25 行（.NET 由 Ansible 装在虚拟机上，现在在镜像里）、第 26 行（`mes-app`）、第 88 行（一个控制节点加一个工作节点）、第 99 行（3 GB，现在是 8 GB；没有写 Docker）、第 102 行（4 台）、第 115 行（`mes-app`）、第 128 行（应该打开虚拟 IP，`create-vms.sh` 最后会显示） | |
+| G13 | 提醒 | 5 台虚拟机一共要 8 GB，这台 Mac 是 16 GB，Docker 还能用到 8 GB | `publish.sh` 完成后先退出 Docker Desktop，再启动虚拟机部署。可以写进 README |
+| G14 | 小，文档 | 「更换一台节点」和「重新加入」以后，pod 不一定会搬到新节点上。最后一次测试里，`api` 和 `front` 全部留在 `mes-k8s-1` 上 | 在这两节最后也写上：执行「重启服务」里的命令，让 pod 重新分散 |
+
+**没有测**：完整的部署在真实虚拟机上执行；浏览器里的页面（只用 curl 和 `site.yaml` 自己的 WebSocket 检查）；已经打开的页面在转移时的表现；K8s 节点的 IP 变化。D51 和 D55 只看了代码，用 Julie 的测试结果。
+
+**还没解决**：G8（和 G12 一起）、G10–G14、D39、D40、P6。
+
+## 2026-12-31 Julie → Louis、Guillaume、Jie：真实虚拟机上的部署结果，G11、G14
+
+**从零部署成功**：Jie 在 5 台新的虚拟机上运行，版本 `2026-12-31-1449-78e5557`，`failed=0`。三台节点都是 `Ready` 和 etcd 投票成员，`api`、`front` 每台各一个，Mac 能打开 `http://192.168.252.200`。`mes-control` 打开防火墙后，`deploy/` 的挂载仍然正常。
+
+**D55 的检查有一个错误，已改（`78e5557`）**：`create-vms.sh` 卡在 `ping`。在 Mac 上把 `multipass exec` 的输出写到 `/dev/null`，只要命令有输出就会一直等。现在在虚拟机里丢掉输出。之前只用假的 `multipass` 测过，所以没有发现。
+
+**`mes-k8s-1` 停机**（虚拟 IP 和 controller 都在它上面，每半秒访问一次首页）：完全中断约 18 秒，时好时坏约 22 秒，一共约 40 秒。重新启动后自动回到集群，虚拟 IP 留在 `mes-k8s-3`。
+
+| 编号 | 处理 |
+|------|------|
+| G11 | 同意，已改：「最后的办法」加上 `kubectl delete node`，改成 5 步。命令用的是 Guillaume 测过的，我没有再测 |
+| G14 | 同意，已改：「更换一台节点」和「重新加入」最后都写了重启服务 |
+
+故障表也加了 pod 崩溃一行，节点停机的时间换成了这次测到的。
+
+**没有记录的**：Jie 自己做了 pod 测试，结果没有写在这里。数据库停机、关掉两台节点、恢复备份、全部重启，在真实虚拟机上有没有做过，还要问 Jie。
+
+**还没解决**：G8、G12、G13（README，由 Jie 改）、G10、D39、D40、P6。
